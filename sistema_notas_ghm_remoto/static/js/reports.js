@@ -1,5 +1,6 @@
 function updateStudentDropdowns() {
     const selector = document.getElementById('student-report-selector');
+    if (!selector) return;
     const filtered = getFilteredStudents();
 
     if (filtered.length === 0) {
@@ -22,7 +23,7 @@ function buildStudentReportHTML(student) {
         const subGrades = state.grades[student.id]?.[subj.id] || Array(10).fill(null);
         const avgVal = getStudentSubjectAverage(student.id, subj.id);
         const isConcept = subj.type === 'concept';
-        
+
         let avgStr = 'S/N';
         let isDeficient = false;
 
@@ -57,13 +58,13 @@ function buildStudentReportHTML(student) {
     const generalAvg = numericSubjectsCount > 0 ? (totalGeneral / numericSubjectsCount) : 0;
     const generalAvgFormated = generalAvg > 0 ? (Math.round(generalAvg * 10) / 10).toFixed(1) : 'S/P';
 
-    const totalLectivos = student.attendance.total || 45;
-    const diasAsistidos = student.attendance.attended !== undefined ? student.attendance.attended : totalLectivos;
+    const totalLectivos = student.attendance?.total || 45;
+    const diasAsistidos = student.attendance?.attended !== undefined ? student.attendance.attended : totalLectivos;
     const asistPct = Math.round((diasAsistidos / totalLectivos) * 100);
 
     let situation = "APROBADO";
     let situationClass = "text-emerald-700 bg-emerald-100 border-emerald-500";
-    
+
     if (asistPct < 85) {
         situation = "REPROBADO POR ASISTENCIA";
         situationClass = "text-red-700 bg-red-100 border-red-500";
@@ -160,6 +161,7 @@ function buildStudentReportHTML(student) {
 
 function generateReport() {
     const reportDiv = document.getElementById('report-view');
+    if (!reportDiv) return;
     const studentId = document.getElementById('student-report-selector')?.value;
     const filtered = getFilteredStudents();
 
@@ -228,7 +230,7 @@ function printCourseActa() {
         const cellsHtml = SUBJECTS.map(subj => {
             const avgVal = getStudentSubjectAverage(student.id, subj.id);
             const isConcept = subj.type === 'concept';
-            
+
             if (avgVal !== null) {
                 if (isConcept) {
                     if (avgVal === 'I') reprobatedCount++;
@@ -246,8 +248,8 @@ function printCourseActa() {
         const generalAvg = numericSubjectsCount > 0 ? (totalGeneral / numericSubjectsCount) : 0;
         const generalAvgFormated = generalAvg > 0 ? (Math.round(generalAvg * 10) / 10).toFixed(1) : '-';
 
-        const totalLectivos = student.attendance.total || 45;
-        const diasAsistidos = student.attendance.attended !== undefined ? student.attendance.attended : totalLectivos;
+        const totalLectivos = student.attendance?.total || 45;
+        const diasAsistidos = student.attendance?.attended !== undefined ? student.attendance.attended : totalLectivos;
         const asistPct = Math.round((diasAsistidos / totalLectivos) * 100);
 
         let situation = "APROBADO";
@@ -333,12 +335,11 @@ function exportToExcel() {
     }
 
     const currentObj = GRADES.find(g => g.id === state.currentGrade);
-    let csvContent = "﻿"; 
+    let csvContent = "\uFEFF";
     const headers = ["N°", "Nombre de Alumno", "RUT"];
     SUBJECTS.forEach(sub => headers.push(`Promedio ${sub.name}`));
     headers.push("Clases Totales", "Clases Asistidas", "% Asistencia", "Situación Final");
-    csvContent += headers.join(";") + "
-";
+    csvContent += headers.join(";") + "\n";
 
     filtered.forEach((student, index) => {
         const row = [index + 1, `"${student.name}"`, `"${student.rut}"`];
@@ -364,8 +365,8 @@ function exportToExcel() {
             }
         });
 
-        const total = student.attendance.total || 45;
-        const attended = student.attendance.attended !== undefined ? student.attendance.attended : total;
+        const total = student.attendance?.total || 45;
+        const attended = student.attendance?.attended !== undefined ? student.attendance.attended : total;
         const pct = Math.round((attended / total) * 100);
         const generalAvg = numericSubjectsCount > 0 ? (totalGeneral / numericSubjectsCount) : 0;
 
@@ -375,15 +376,14 @@ function exportToExcel() {
         else if (reprobatedCount >= 3) situation = "Reprobado";
 
         row.push(total, attended, `${pct}%`, situation);
-        csvContent += row.join(";") + "
-";
+        csvContent += row.join(";") + "\n";
     });
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `Planilla_${currentObj.name.replace(' ', '_')}_GHM_Osorno.csv`);
+    link.setAttribute("download", `Planilla_${currentObj.name.replace(/\s+/g, '_')}_GHM_Osorno.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -410,6 +410,7 @@ function importBackup(event) {
             if (importedState.students && importedState.grades) {
                 pushHistorySnapshot();
                 state = importedState;
+                normalizeState();
                 syncState();
                 buildGradeSelector();
                 renderAll();
