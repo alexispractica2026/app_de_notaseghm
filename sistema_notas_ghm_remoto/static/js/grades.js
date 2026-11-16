@@ -27,7 +27,7 @@ function getStudentSubjectAverage(studentId, subjectId, semesterOverride = null)
     return Math.round((sum / valid.length) * 10) / 10;
 }
 
-function renderGradeMatrix() {
+function renderGradeMatrix(focusCoords = null) {
     const tbody = document.getElementById('grade-matrix-body');
     if (!tbody) return;
     const filtered = getFilteredStudents();
@@ -44,8 +44,8 @@ function renderGradeMatrix() {
     const tipEl = document.getElementById('subject-entry-tip');
     if (tipEl) {
         tipEl.innerHTML = isConcept
-            ? `ℹ️ Modo Conceptos (${currentSubj.name}): Escribe MB (Muy Bueno), B (Bueno), S (Suficiente) o I (Insuficiente).`
-            : `ℹ️ Modo Numérico (${currentSubj.name}): Ingresa notas entre 1.0 y 7.0 (ej: 5.5 o 65).`;
+            ? `ℹ️ Modo Conceptos (${currentSubj.name}): Escribe MB, B, S o I y muévete libremente con las flechas (↑ ↓ ← →) o Enter.`
+            : `ℹ️ Modo Numérico (${currentSubj.name}): Escribe notas (ej: 6, 65 o 6.5) y pasa directo a la otra casilla con las flechas (↑ ↓ ← →) o Enter.`;
     }
 
     if (filtered.length === 0) {
@@ -81,11 +81,13 @@ function renderGradeMatrix() {
                 <td class="p-0 border border-gray-200">
                     <input type="text"
                            value="${displayVal}"
+                           data-student-id="${student.id}"
                            data-row="${index}"
                            data-col="${colIdx}"
-                           onkeydown="handleMatrixKeydown(event, ${index}, ${colIdx})"
+                           onfocus="this.select()"
+                           onkeydown="handleMatrixKeydown(event, '${student.id}', ${index}, ${colIdx})"
                            onchange="validateAndSaveGrade('${student.id}', ${colIdx}, this)"
-                           class="w-full h-9 text-center text-xs focus:outline-none focus:bg-yellow-50 focus:ring-2 focus:ring-blue-500 uppercase ${colorClass}"
+                           class="w-full h-9 text-center text-xs focus:outline-none focus:bg-yellow-100 focus:ring-2 focus:ring-blue-600 uppercase ${colorClass}"
                            placeholder="-">
                 </td>
             `;
@@ -100,9 +102,17 @@ function renderGradeMatrix() {
             </tr>
         `;
     }).join('');
+
+    if (focusCoords && typeof focusCoords.row === 'number' && typeof focusCoords.col === 'number') {
+        const nextInput = document.querySelector(`input[data-row="${focusCoords.row}"][data-col="${focusCoords.col}"]`);
+        if (nextInput) {
+            nextInput.focus();
+            nextInput.select();
+        }
+    }
 }
 
-function validateAndSaveGrade(studentId, colIdx, inputEl) {
+function validateAndSaveGrade(studentId, colIdx, inputEl, nextFocus = null) {
     const subjId = state.currentSubject || 'lenguaje';
     const sem = (state.currentSemester === 'S2') ? 'S2' : 'S1';
     const currentSubj = SUBJECTS.find(s => s.id === subjId);
@@ -120,8 +130,11 @@ function validateAndSaveGrade(studentId, colIdx, inputEl) {
             pushHistorySnapshot();
             state.grades[studentId][sem][subjId][colIdx] = null;
             syncState();
-            renderGradeMatrix();
+            renderGradeMatrix(nextFocus);
             generateReport();
+        } else if (nextFocus) {
+            const target = document.querySelector(`input[data-row="${nextFocus.row}"][data-col="${nextFocus.col}"]`);
+            if (target) { target.focus(); target.select(); }
         }
         return;
     }
@@ -129,15 +142,18 @@ function validateAndSaveGrade(studentId, colIdx, inputEl) {
     if (isConcept) {
         if (!['MB', 'B', 'S', 'I'].includes(raw)) {
             showToast('Concepto inválido. Usa MB, B, S o I.', 'error');
-            renderGradeMatrix();
+            renderGradeMatrix({ row: Number(inputEl.dataset.row), col: colIdx });
             return;
         }
         if (prevVal !== raw) {
             pushHistorySnapshot();
             state.grades[studentId][sem][subjId][colIdx] = raw;
             syncState();
-            renderGradeMatrix();
+            renderGradeMatrix(nextFocus);
             generateReport();
+        } else if (nextFocus) {
+            const target = document.querySelector(`input[data-row="${nextFocus.row}"][data-col="${nextFocus.col}"]`);
+            if (target) { target.focus(); target.select(); }
         }
         return;
     }
@@ -149,7 +165,7 @@ function validateAndSaveGrade(studentId, colIdx, inputEl) {
 
     if (isNaN(num) || num < 1.0 || num > 7.0) {
         showToast('Nota inválida. Debe estar entre 1.0 y 7.0.', 'error');
-        renderGradeMatrix();
+        renderGradeMatrix({ row: Number(inputEl.dataset.row), col: colIdx });
         return;
     }
 
@@ -158,8 +174,11 @@ function validateAndSaveGrade(studentId, colIdx, inputEl) {
         pushHistorySnapshot();
         state.grades[studentId][sem][subjId][colIdx] = rounded;
         syncState();
-        renderGradeMatrix();
+        renderGradeMatrix(nextFocus);
         generateReport();
+    } else if (nextFocus) {
+        const target = document.querySelector(`input[data-row="${nextFocus.row}"][data-col="${nextFocus.col}"]`);
+        if (target) { target.focus(); target.select(); }
     }
 }
 
@@ -185,7 +204,7 @@ function clearSubjectColumn(colIdx) {
     showToast(`Columna N${colIdx + 1} limpiada.`, 'info');
 }
 
-function handleMatrixKeydown(e, row, col) {
+function handleMatrixKeydown(e, studentId, row, col) {
     let nextRow = row;
     let nextCol = col;
 
@@ -195,23 +214,21 @@ function handleMatrixKeydown(e, row, col) {
     } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         nextRow = row - 1;
-    } else if (e.key === 'ArrowRight') {
-        if (e.target.selectionStart === e.target.value.length) {
+    } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
+        if (e.key === 'Tab' && e.shiftKey) {
+            e.preventDefault();
+            nextCol = col - 1;
+        } else {
             e.preventDefault();
             nextCol = col + 1;
         }
     } else if (e.key === 'ArrowLeft') {
-        if (e.target.selectionStart === 0) {
-            e.preventDefault();
-            nextCol = col - 1;
-        }
+        e.preventDefault();
+        nextCol = col - 1;
     } else {
         return;
     }
 
-    const target = document.querySelector(`input[data-row="${nextRow}"][data-col="${nextCol}"]`);
-    if (target) {
-        target.focus();
-        target.select();
-    }
+    // Guarda inmediatamente lo que escribió en la casilla actual y pasa el foco a la siguiente
+    validateAndSaveGrade(studentId, col, e.target, { row: nextRow, col: nextCol });
 }
