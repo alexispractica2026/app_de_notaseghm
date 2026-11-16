@@ -57,6 +57,13 @@ def init_db():
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cur.execute('''
+                CREATE TABLE IF NOT EXISTS school_shared_state (
+                    id INTEGER PRIMARY KEY,
+                    state_json TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
         else:
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS teachers (
@@ -68,6 +75,40 @@ def init_db():
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cur.execute('''
+                CREATE TABLE IF NOT EXISTS school_shared_state (
+                    id INTEGER PRIMARY KEY,
+                    state_json TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+
+        # Si aún no existe el estado compartido global, migra los datos del profesor que ya tenga alumnos
+        cur.execute('SELECT id FROM school_shared_state WHERE id = 1')
+        if not cur.fetchone():
+            initial_shared = DEFAULT_STATE
+            cur.execute('SELECT state_json FROM teachers ORDER BY id ASC')
+            for row in cur.fetchall():
+                try:
+                    parsed = json.loads(row['state_json'])
+                    has_students = bool(parsed.get('students'))
+                    has_years = any(
+                        bool(v.get('students'))
+                        for v in (parsed.get('yearsData') or {}).values()
+                        if isinstance(v, dict)
+                    )
+                    if has_students or has_years:
+                        initial_shared = parsed
+                        break
+                except Exception:
+                    continue
+
+            placeholder = '%s' if USE_POSTGRES else '?'
+            cur.execute(
+                f'INSERT INTO school_shared_state (id, state_json) VALUES (1, {placeholder})',
+                (json.dumps(initial_shared, ensure_ascii=False),)
+            )
+
         db.commit()
 
 # Inicializar tablas automáticamente al arrancar con Gunicorn o Python
@@ -163,13 +204,12 @@ def logout():
 def get_state():
     db = get_db()
     cur = db.cursor()
-    placeholder = '%s' if USE_POSTGRES else '?'
-    cur.execute(f'SELECT state_json FROM teachers WHERE id = {placeholder}', (session['teacher_id'],))
-    teacher = cur.fetchone()
-    if not teacher:
+    cur.execute('SELECT state_json FROM school_shared_state WHERE id = 1')
+    shared = cur.fetchone()
+    if not shared:
         return jsonify(DEFAULT_STATE)
     try:
-        return jsonify(json.loads(teacher['state_json']))
+        return jsonify(json.loads(shared['state_json']))
     except Exception:
         return jsonify(DEFAULT_STATE)
 
@@ -182,10 +222,23 @@ def update_state():
     db = get_db()
     cur = db.cursor()
     placeholder = '%s' if USE_POSTGRES else '?'
-    cur.execute(
-        f'UPDATE teachers SET state_json = {placeholder} WHERE id = {placeholder}',
-        (json.dumps(data, ensure_ascii=False), session['teacher_id'])
-    )
+    state_str = json.dumps(data, ensure_ascii=False)
+
+    if USE_POSTGRES:
+        cur.execute(
+            '''
+            INSERT INTO school_shared_state (id, state_json, updated_at)
+            VALUES (1, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (id) DO UPDATE SET state_json = EXCLUDED.state_json, updated_at = CURRENT_TIMESTAMP
+            ''',
+            (state_str,)
+        )
+    else:
+        cur.execute(
+            f'INSERT OR REPLACE INTO school_shared_state (id, state_json, updated_at) VALUES (1, {placeholder}, CURRENT_TIMESTAMP)',
+            (state_str,)
+        )
+
     db.commit()
     return jsonify({'status': 'ok'})
 
