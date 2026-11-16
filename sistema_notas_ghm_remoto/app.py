@@ -1,6 +1,11 @@
 import json
 import os
+import random
+import smtplib
 import sqlite3
+from datetime import datetime, timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -18,6 +23,12 @@ if USE_POSTGRES:
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
 SQLITE_PATH = os.environ.get('SQLITE_PATH', 'escuela_ghm.db')
+
+# Configuración SMTP para envío de códigos al correo (Gmail u otro servidor SMTP)
+SMTP_HOST = os.environ.get('SMTP_HOST', 'smtp.gmail.com').strip()
+SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
+MAIL_USER = os.environ.get('MAIL_USER', '').strip()
+MAIL_PASS = os.environ.get('MAIL_PASS', '').strip()
 
 DEFAULT_STATE = {
     'students': [],
@@ -54,9 +65,13 @@ def init_db():
                     email TEXT UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL,
                     state_json TEXT NOT NULL,
+                    reset_code TEXT,
+                    reset_expires TIMESTAMP,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS reset_code TEXT')
+            cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMP')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS school_shared_state (
                     id INTEGER PRIMARY KEY,
@@ -72,9 +87,17 @@ def init_db():
                     email TEXT UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL,
                     state_json TEXT NOT NULL,
+                    reset_code TEXT,
+                    reset_expires TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cur.execute("PRAGMA table_info(teachers)")
+            cols = [c['name'] for c in cur.fetchall()]
+            if 'reset_code' not in cols:
+                cur.execute('ALTER TABLE teachers ADD COLUMN reset_code TEXT')
+            if 'reset_expires' not in cols:
+                cur.execute('ALTER TABLE teachers ADD COLUMN reset_expires TEXT')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS school_shared_state (
                     id INTEGER PRIMARY KEY,
@@ -83,7 +106,7 @@ def init_db():
                 )
             ''')
 
-        # Si aún no existe el estado compartido global, migra los datos del profesor que ya tenga alumnos
+        # Migra datos existentes a la base compartida si aún está vacía
         cur.execute('SELECT id FROM school_shared_state WHERE id = 1')
         if not cur.fetchone():
             initial_shared = DEFAULT_STATE
@@ -111,8 +134,41 @@ def init_db():
 
         db.commit()
 
-# Inicializar tablas automáticamente al arrancar con Gunicorn o Python
 init_db()
+
+def send_recovery_email(to_email, full_name, code):
+    if not MAIL_USER or not MAIL_PASS:
+        raise RuntimeError('Faltan las variables MAIL_USER y MAIL_PASS en el servidor.')
+
+    msg = MIMEMultipart('alternative')
+    msg['Subject'] = f'{code} es tu código de recuperación • Escuela García Hurtado de Mendoza'
+    msg['From'] = f'Libro de Clases GHM <{MAIL_USER}>'
+    msg['To'] = to_email
+
+    html_body = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+        <div style="background-color: #172554; color: #ffffff; padding: 20px; text-align: center; border-bottom: 4px solid #facc15;">
+            <h2 style="margin: 0; font-size: 16px;">ESCUELA GARCÍA HURTADO DE MENDOZA</h2>
+            <p style="margin: 4px 0 0; font-size: 12px; color: #fde047;">Recuperación de Contraseña Docente</p>
+        </div>
+        <div style="padding: 24px; color: #1e293b; font-size: 14px; line-height: 1.5;">
+            <p>Hola <strong>{full_name}</strong>,</p>
+            <p>Recibimos una solicitud para restablecer tu contraseña en el Libro de Clases Digital. Tu código de verificación es:</p>
+            <div style="background-color: #eff6ff; border: 2px dashed #1d4ed8; border-radius: 8px; padding: 14px; text-align: center; margin: 18px 0;">
+                <span style="font-size: 28px; font-weight: 900; letter-spacing: 6px; color: #1e3a8a;">{code}</span>
+            </div>
+            <p style="font-size: 12px; color: #64748b;">Este código es válido por <strong>15 minutos</strong>. Si no solicitaste este cambio, puedes ignorar este correo.</p>
+        </div>
+    </div>
+    """
+
+    msg.attach(MIMEText(f'Tu código de recuperación es: {code} (válido por 15 minutos).', 'plain'))
+    msg.attach(MIMEText(html_body, 'html'))
+
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+        server.starttls()
+        server.login(MAIL_USER, MAIL_PASS)
+        server.send_message(msg)
 
 def login_required(f):
     @wraps(f)
@@ -193,6 +249,82 @@ def login():
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
     return jsonify({'status': 'ok'})
+
+@app.route('/api/forgot-password', methods=['POST'])
+def forgot_password():
+    data = request.get_json() or {}
+    email = data.get('email', '').strip().lower()
+
+    if not email:
+        return jsonify({'status': 'error', 'message': 'Ingresa tu correo electrónico.'}), 400
+
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+
+    cur.execute(f'SELECT id, full_name FROM teachers WHERE email = {placeholder}', (email,))
+    teacher = cur.fetchone()
+
+    if not teacher:
+        return jsonify({'status': 'error', 'message': 'No existe ninguna cuenta con ese correo electrónico.'}), 404
+
+    code = f'{random.randint(100000, 999999)}'
+    expires_at = datetime.utcnow() + timedelta(minutes=15)
+    expires_val = expires_at if USE_POSTGRES else expires_at.isoformat()
+
+    try:
+        send_recovery_email(email, teacher['full_name'], code)
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': f'No se pudo enviar el correo: {str(e)}'}), 500
+
+    cur.execute(
+        f'UPDATE teachers SET reset_code = {placeholder}, reset_expires = {placeholder} WHERE id = {placeholder}',
+        (code, expires_val, teacher['id'])
+    )
+    db.commit()
+    return jsonify({'status': 'ok', 'message': 'Te enviamos un código de 6 dígitos a tu correo.'})
+
+@app.route('/api/reset-password', methods=['POST'])
+def reset_password():
+    data = request.get_json() or {}
+    email = data.get('email', '').strip().lower()
+    code = data.get('code', '').strip()
+    new_password = data.get('new_password', '')
+
+    if not email or not code or len(new_password) < 4:
+        return jsonify({
+            'status': 'error',
+            'message': 'Completa tu correo, el código de 6 dígitos y la nueva contraseña (mín. 4 caracteres).'
+        }), 400
+
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+
+    cur.execute(
+        f'SELECT id, full_name, reset_code, reset_expires FROM teachers WHERE email = {placeholder}',
+        (email,)
+    )
+    teacher = cur.fetchone()
+
+    if not teacher or not teacher['reset_code'] or teacher['reset_code'] != code:
+        return jsonify({'status': 'error', 'message': 'El código ingresado es incorrecto.'}), 400
+
+    expires_raw = teacher['reset_expires']
+    expires_dt = expires_raw if isinstance(expires_raw, datetime) else datetime.fromisoformat(str(expires_raw))
+    if datetime.utcnow() > expires_dt:
+        return jsonify({'status': 'error', 'message': 'El código expiró. Solicita uno nuevo.'}), 400
+
+    new_hash = generate_password_hash(new_password)
+    cur.execute(
+        f'UPDATE teachers SET password_hash = {placeholder}, reset_code = NULL, reset_expires = NULL WHERE id = {placeholder}',
+        (new_hash, teacher['id'])
+    )
+    db.commit()
+
+    session['teacher_id'] = teacher['id']
+    session['teacher_name'] = teacher['full_name']
+    return jsonify({'status': 'ok', 'message': 'Contraseña actualizada correctamente.'})
 
 @app.route('/logout')
 def logout():
