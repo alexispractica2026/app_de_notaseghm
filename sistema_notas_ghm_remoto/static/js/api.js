@@ -58,6 +58,8 @@ async function fetchInitialState() {
 function normalizeState() {
  state.students.forEach(s => {
  if (!s.grade) s.grade = '1B';
+ if (!s.attendanceCalendar) s.attendanceCalendar = {};
+ if (!s.attendanceObs) s.attendanceObs = { S1: '', S2: '' };
  if (!state.grades[s.id]) state.grades[s.id] = {};
 
  // Migrar notas antiguas al formato por semestre (S1 / S2)
@@ -80,4 +82,5 @@ function normalizeState() {
  if (!state.currentGrade) state.currentGrade = '1B';
  if (!state.currentSubject) state.currentSubject = 'lenguaje';
  if (!state.currentSemester) state.currentSemester = 'S1';
+ if (!state.currentAttendanceMonth) state.currentAttendanceMonth = state.currentSemester === 'S2' ? '2026-08' : '2026-03';
 }
