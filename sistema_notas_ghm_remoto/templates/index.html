@@ -67,7 +67,7 @@
  <main class="flex-grow container mx-auto px-4 py-6 no-print">
  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
  
-<!-- SIDE NAVIGATION -->
+ <!-- SIDE NAVIGATION -->
  <aside class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-gray-200 p-4 h-fit">
  <nav class="space-y-1" id="main-nav">
  <button onclick="switchTab('alumnos')" id="tab-btn-alumnos" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition bg-blue-50 text-blue-700">
@@ -141,7 +141,7 @@
  </h3>
  <p class="text-[11px] text-gray-500 mb-3">Sube una planilla. Se leerá la primera columna como <b>Nombre</b> y la segunda como <b>RUT</b>.</p>
  
-<div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center bg-white hover:bg-gray-100 transition relative">
+ <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center bg-white hover:bg-gray-100 transition relative">
  <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" onchange="importFromExcelFile(event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
  <i data-lucide="upload-cloud" class="w-8 h-8 mx-auto text-emerald-500 mb-1"></i>
  <span class="text-xs text-gray-600 font-bold block">Seleccionar Archivo</span>
@@ -205,7 +205,7 @@
  <h2 class="text-lg font-bold text-gray-950 flex items-center gap-2">
  <i data-lucide="table-properties" class="text-blue-600"></i> Libro de Calificaciones - <span class="current-grade-text text-blue-800">1° Año Básico</span>
  </h2>
- <p class="text-gray-500 text-sm">Haz clic en cualquier nota para modificarla o presiona el ícono de borrador en el encabezado de columna.</p>
+ <p class="text-gray-500 text-sm">Haz clic en cualquier nota para modificarla o presiona limpiar en el encabezado de columna.</p>
  </div>
  <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
  <div class="min-w-[170px]">
@@ -252,50 +252,85 @@
  </div>
  </div>
 
- <!-- TAB: ASISTENCIA -->
+ <!-- TAB: ASISTENCIA (CALENDARIO MENSUAL + JUSTIFICATIVOS + SEMESTRES) -->
  <div id="tab-content-asistencia" class="tab-pane hidden space-y-6">
  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <h2 class="text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
- <i data-lucide="calendar-check" class="text-blue-600"></i> Registro de Asistencia - <span class="current-grade-text text-blue-800">1° Año Básico</span>
+ <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+ <div>
+ <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+ <i data-lucide="calendar-check" class="text-blue-600"></i> Libro de Asistencia Mensual - <span class="current-grade-text text-blue-800">1° Básico</span>
  </h2>
- <p class="text-gray-500 text-sm mb-6">Administra el total de jornadas escolares planificadas para el período e ingresa los días que asistió el alumno (85% mínimo legal).</p>
+ <p class="text-gray-500 text-sm">Marca asistencia día por día (clic en la celda) o pasa lista a todo el curso haciendo clic en el día arriba.</p>
+ </div>
+ <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+ <div class="min-w-[160px]">
+ <label class="block text-xs font-bold text-gray-600 mb-1">Semestre</label>
+ <select id="attendance-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+ <option value="S1">1° Semestre</option>
+ <option value="S2">2° Semestre</option>
+ </select>
+ </div>
+ <div class="min-w-[210px]">
+ <label class="block text-xs font-bold text-gray-600 mb-1">Mes Escolar (2026)</label>
+ <select id="attendance-month-selector" onchange="changeAttendanceMonth(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
+ </div>
+ </div>
+ </div>
 
- <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4">
- <div class="flex items-center gap-3">
- <div class="bg-blue-100 text-blue-800 p-2.5 rounded-lg">
- <i data-lucide="settings" class="w-6 h-6"></i>
+ <!-- Tarjetas Resumen del Semestre -->
+ <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+ <div class="bg-gradient-to-br from-blue-50 to-white border border-blue-100 rounded-xl p-3.5 flex items-center gap-3">
+ <div class="bg-blue-600 text-white p-2 rounded-lg">
+ <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
  </div>
  <div>
- <label class="block text-xs font-bold text-gray-500 uppercase">Días Lectivos Planificados</label>
- <p class="text-xs text-gray-400">Define los días de clases de este curso en particular.</p>
+ <span class="text-[10px] font-bold text-gray-400 uppercase block">Asistencia Semestre</span>
+ <span id="att-summary-avg" class="text-xl font-black text-blue-900">100%</span>
  </div>
  </div>
- <div class="flex items-center gap-2">
- <input type="number" id="global-total-classes" min="1" value="45" onchange="updateGlobalClasses(this.value)" class="w-24 px-3 py-2 text-center border border-gray-300 rounded-lg text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none">
- <span class="text-sm font-semibold text-gray-600">Días Planificados</span>
+ <div class="bg-gradient-to-br from-emerald-50 to-white border border-emerald-100 rounded-xl p-3.5 flex items-center gap-3">
+ <div class="bg-emerald-600 text-white p-2 rounded-lg">
+ <i data-lucide="user-check" class="w-5 h-5"></i>
+ </div>
+ <div>
+ <span class="text-[10px] font-bold text-gray-400 uppercase block">Sobre 85% Legal</span>
+ <span id="att-summary-ok" class="text-xl font-black text-emerald-700">0</span>
+ </div>
+ </div>
+ <div class="bg-gradient-to-br from-red-50 to-white border border-red-100 rounded-xl p-3.5 flex items-center gap-3">
+ <div class="bg-red-600 text-white p-2 rounded-lg">
+ <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+ </div>
+ <div>
+ <span class="text-[10px] font-bold text-gray-400 uppercase block">En Riesgo (&lt;85%)</span>
+ <span id="att-summary-risk" class="text-xl font-black text-red-600">0</span>
+ </div>
  </div>
  </div>
 
- <div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs text-blue-800 mb-4 flex items-center justify-between flex-wrap gap-2 no-print">
- <span>⚡ <b>Ingreso Asistencia Rápido:</b> Automatiza la asignación del curso.</span>
- <div class="flex gap-2">
- <button onclick="setAttendanceToAll(1.0)" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2 py-1 rounded shadow-sm">100% Asistencia a Todos</button>
- <button onclick="setAttendanceToAll(0.85)" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-2 py-1 rounded shadow-sm">85% Asistencia a Todos</button>
+ <!-- Leyenda y Acciones Rápidas -->
+ <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-5 flex flex-col lg:flex-row items-center justify-between gap-3">
+ <div class="flex flex-wrap items-center gap-3 text-xs">
+ <span class="font-bold text-gray-600">Simbología (clic en celda):</span>
+ <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-black flex items-center justify-center">P</span> Presente</span>
+ <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-red-100 text-red-700 border border-red-300 font-black flex items-center justify-center">A</span> Ausente</span>
+ <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-black flex items-center justify-center">J</span> Justificado</span>
+ <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-gray-50 text-gray-400 border border-gray-200 font-bold flex items-center justify-center">·</span> Sin clases</span>
+ </div>
+ <div class="flex flex-wrap items-center gap-2">
+ <button onclick="markWholeMonthPresent()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition">
+ Completar Mes (P)
+ </button>
+ <button onclick="clearCurrentMonthAttendance()" class="bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+ Limpiar Mes
+ </button>
  </div>
  </div>
 
+ <!-- Cuadrícula Calendario Mensual + Justificativos -->
  <div class="overflow-x-auto border border-gray-200 rounded-xl">
- <table class="w-full text-sm text-left">
- <thead class="bg-gray-100 text-gray-700 text-xs uppercase font-bold border-b border-gray-200">
- <tr>
- <th class="px-4 py-3 text-center w-12">N°</th>
- <th class="px-4 py-3">Alumno</th>
- <th class="px-4 py-3 text-center w-36">Total Clases</th>
- <th class="px-4 py-3 text-center w-36">Días Asistidos</th>
- <th class="px-4 py-3 text-center w-28">% Asistencia</th>
- <th class="px-4 py-3 text-center w-32">Condición</th>
- </tr>
- </thead>
+ <table class="w-full text-xs border-collapse">
+ <thead id="attendance-calendar-head" class="bg-blue-900 text-white uppercase"></thead>
  <tbody id="attendance-list-body" class="divide-y divide-gray-200"></tbody>
  </table>
  </div>
@@ -324,10 +359,21 @@
  </div>
 
  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <h2 class="text-base font-bold text-gray-900 mb-2 flex items-center gap-2">
+ <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+ <div>
+ <h2 class="text-base font-bold text-gray-900 flex items-center gap-2">
  <i data-lucide="user" class="text-blue-600"></i> Informe Escolar de Calificaciones Individual
  </h2>
- <p class="text-gray-500 text-sm mb-6">Selecciona un alumno del curso actual para ver y descargar su informe listo para impresión.</p>
+ <p class="text-gray-500 text-sm">Selecciona un alumno y semestre para ver y descargar su informe listo para impresión.</p>
+ </div>
+ <div class="min-w-[170px]">
+ <label class="block text-xs font-bold text-gray-600 mb-1">Semestre del Informe</label>
+ <select id="report-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+ <option value="S1">1° Semestre</option>
+ <option value="S2">2° Semestre</option>
+ </select>
+ </div>
+ </div>
 
  <div class="flex flex-col sm:flex-row gap-4 mb-6">
  <div class="flex-grow">
