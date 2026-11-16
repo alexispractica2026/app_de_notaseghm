@@ -1,0 +1,61 @@
+let syncTimer = null;
+
+function normalizeState() {
+    if (!state || typeof state !== 'object') state = {};
+    if (!state.schoolYear) state.schoolYear = 2026;
+    if (!state.currentGrade) state.currentGrade = '1B';
+    if (!state.currentSubject) state.currentSubject = 'lenguaje';
+    if (!state.currentSemester) state.currentSemester = 'S1';
+    if (!state.currentAttendanceMonth) state.currentAttendanceMonth = `${state.schoolYear}-03`;
+    if (!state.headTeachers) state.headTeachers = {};
+    if (!Array.isArray(state.students)) state.students = [];
+    if (!state.grades || typeof state.grades !== 'object') state.grades = {};
+}
+
+async function fetchInitialState() {
+    try {
+        const res = await fetch('/api/state');
+        if (res.ok) {
+            const data = await res.json();
+            if (data && typeof data === 'object') {
+                state = { ...state, ...data };
+            }
+        }
+    } catch (e) {
+        console.warn('Cargando estado local por defecto:', e);
+    }
+    normalizeState();
+}
+
+function setSaveStatus(status) {
+    const badge = document.getElementById('save-status-badge');
+    if (!badge) return;
+    if (status === 'saving') {
+        badge.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Guardando...`;
+        badge.className = 'flex items-center gap-1 text-[11px] text-yellow-300';
+    } else if (status === 'error') {
+        badge.innerHTML = `<i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Error al guardar`;
+        badge.className = 'flex items-center gap-1 text-[11px] text-red-300';
+    } else {
+        badge.innerHTML = `<i data-lucide="cloud-check" class="w-3.5 h-3.5"></i> Guardado en servidor`;
+        badge.className = 'flex items-center gap-1 text-[11px] text-emerald-300';
+    }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function syncState() {
+    setSaveStatus('saving');
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(async () => {
+        try {
+            const res = await fetch('/api/state', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(state)
+            });
+            setSaveStatus(res.ok ? 'saved' : 'error');
+        } catch (e) {
+            setSaveStatus('error');
+        }
+    }, 350);
+}
