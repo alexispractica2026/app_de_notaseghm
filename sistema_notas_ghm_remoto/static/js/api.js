@@ -7,9 +7,19 @@ function normalizeState() {
     if (!state.currentSubject) state.currentSubject = 'lenguaje';
     if (!state.currentSemester) state.currentSemester = 'S1';
     if (!state.currentAttendanceMonth) state.currentAttendanceMonth = `${state.schoolYear}-03`;
-    if (!state.headTeachers) state.headTeachers = {};
-    if (!Array.isArray(state.students)) state.students = [];
-    if (!state.grades || typeof state.grades !== 'object') state.grades = {};
+    if (!state.yearsData || typeof state.yearsData !== 'object') state.yearsData = {};
+
+    const yKey = String(state.schoolYear);
+
+    if (!state.yearsData[yKey]) {
+        state.yearsData[yKey] = {
+            students: Array.isArray(state.students) ? state.students : [],
+            grades: (state.grades && typeof state.grades === 'object') ? state.grades : {},
+            headTeachers: (state.headTeachers && typeof state.headTeachers === 'object') ? state.headTeachers : {}
+        };
+    }
+
+    loadYearFromBucket(state.schoolYear);
 }
 
 async function fetchInitialState() {
@@ -44,6 +54,7 @@ function setSaveStatus(status) {
 }
 
 function syncState() {
+    saveActiveYearToBucket();
     setSaveStatus('saving');
     clearTimeout(syncTimer);
     syncTimer = setTimeout(async () => {
