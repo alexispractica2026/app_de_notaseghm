@@ -1,16 +1,16 @@
 const SUBJECTS = [
- { id: 'lenguaje', name: 'Lenguaje', type: 'numeric' },
- { id: 'lengua_indigena', name: 'Lengua Indígena', type: 'numeric' },
- { id: 'matematicas', name: 'Matemáticas', type: 'numeric' },
- { id: 'historia', name: 'Historia', type: 'numeric' },
+ { id: 'lenguaje', name: 'Lenguaje y Comunicación', type: 'numeric' },
+ { id: 'matematicas', name: 'Matemática', type: 'numeric' },
  { id: 'ciencias_naturales', name: 'Ciencias Naturales', type: 'numeric' },
+ { id: 'historia', name: 'Historia, Geografía y Cs. Sociales', type: 'numeric' },
+ { id: 'ingles', name: 'Idioma Extranjero: Inglés', type: 'numeric' },
+ { id: 'lengua_indigena', name: 'Lengua Indígena (Mapuzugun)', type: 'numeric' },
  { id: 'artes_visuales', name: 'Artes Visuales', type: 'numeric' },
- { id: 'musica', name: 'Música', type: 'numeric' },
- { id: 'ed_fisica', name: 'Educación Física', type: 'numeric' },
+ { id: 'ed_fisica', name: 'Educación Física y Salud', type: 'numeric' },
  { id: 'tecnologia', name: 'Tecnología', type: 'numeric' },
- { id: 'ingles', name: 'Idioma Extranjero Inglés', type: 'numeric' },
- { id: 'religion', name: 'Religión', type: 'concept' },
- { id: 'orientacion', name: 'Orientación', type: 'numeric' }
+ { id: 'musica', name: 'Música', type: 'numeric' },
+ { id: 'orientacion', name: 'Orientación', type: 'concept' },
+ { id: 'religion', name: 'Religión', type: 'concept' }
 ];
 
 const CONCEPT_VALUES = { 'MB': 6.5, 'B': 5.5, 'S': 4.5, 'I': 3.0 };
@@ -23,19 +23,20 @@ function getConceptFromValue(val) {
 }
 
 const GRADES = [
- { id: '1B', name: '1° Básico' },
- { id: '2B', name: '2° Básico' },
- { id: '3B', name: '3° Básico' },
- { id: '4B', name: '4° Básico' },
- { id: '5B', name: '5° Básico' },
- { id: '6B', name: '6° Básico' },
- { id: '7B', name: '7° Básico' },
- { id: '8B', name: '8° Básico' }
+ { id: '1B', name: '1° Año Básico' },
+ { id: '2B', name: '2° Año Básico' },
+ { id: '3B', name: '3° Año Básico' },
+ { id: '4B', name: '4° Año Básico' },
+ { id: '5B', name: '5° Año Básico' },
+ { id: '6B', name: '6° Año Básico' },
+ { id: '7B', name: '7° Año Básico' },
+ { id: '8B', name: '8° Año Básico' }
 ];
 
 let state = {
  students: [],
  grades: {},
+ headTeachers: {},
  currentSubject: 'lenguaje',
  currentGrade: '1B',
  currentSemester: 'S1',
