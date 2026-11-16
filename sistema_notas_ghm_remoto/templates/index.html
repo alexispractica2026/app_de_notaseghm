@@ -15,13 +15,13 @@
  <header class="bg-blue-900 text-white shadow-md no-print border-b-4 border-yellow-400">
  <div class="container mx-auto px-4 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
  <div class="flex items-center gap-4">
- <img src="{{ url_for('static', filename='img/garcia.png') }}" alt="Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded shadow" onerror="this.src='{{ url_for('static', filename='img/garcia.jpg') }}'">
+ <img src="{{ url_for('static', filename='img/garcia.jpg') }}" alt="Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
  <div>
  <h1 class="text-xl md:text-2xl font-bold tracking-tight">Escuela García Hurtado de Mendoza</h1>
  <p class="text-xs md:text-sm text-yellow-300 font-semibold tracking-wider">OSORNO • CHILE • PANEL MULTIGRADO (1° A 8° BÁSICO)</p>
  <div class="flex items-center gap-3 mt-1.5 text-xs text-blue-200">
  <span class="flex items-center gap-1 font-semibold bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-700">
- <i data-lucide="user-check" class="w-3.5 h-3.5 text-yellow-300"></i> {{ teacher_name }}
+ <i data-lucide="user-check" class="w-3.5 h-3.5 text-yellow-300"></i> <span id="header-teacher-badge">{{ teacher_name }}</span>
  </span>
  <span id="save-status-badge" class="flex items-center gap-1 text-[11px] text-emerald-300">
  <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i> Guardado en servidor
@@ -47,19 +47,40 @@
  </div>
  </header>
 
- <!-- CURSO SELECTION BAR -->
- <div class="bg-white border-b border-gray-200 py-3 shadow-sm no-print sticky top-0 z-10">
- <div class="container mx-auto px-4 flex flex-col lg:flex-row items-center justify-between gap-4">
- <div class="flex items-center gap-2">
- <span class="bg-blue-100 text-blue-800 p-1.5 rounded-lg">
- <i data-lucide="graduation-cap" class="w-5 h-5"></i>
- </span>
+ <!-- BARRA DE CONTROL ACADÉMICO (4 COLUMNAS: ASIGNATURA, CURSO, PROFESOR JEFE, PERÍODO) -->
+ <div class="bg-white border-b-2 border-blue-900/20 py-3.5 shadow-sm no-print sticky top-0 z-10">
+ <div class="container mx-auto px-4">
+ <div class="bg-slate-50 border border-gray-300 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
  <div>
- <span class="text-[10px] text-gray-400 font-bold uppercase block tracking-wider">Curso de Trabajo</span>
- <h3 id="current-course-display" class="text-sm font-extrabold text-gray-850">1° Año Básico</h3>
+ <label class="block text-[11px] font-bold text-gray-600 mb-1">Asignatura de Ingreso</label>
+ <select id="global-subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+ </div>
+ <div>
+ <label class="block text-[11px] font-bold text-gray-600 mb-1">Curso</label>
+ <select id="global-grade-selector" onchange="selectGrade(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+ <option value="1B">1° Año Básico</option>
+ <option value="2B">2° Año Básico</option>
+ <option value="3B">3° Año Básico</option>
+ <option value="4B">4° Año Básico</option>
+ <option value="5B">5° Año Básico</option>
+ <option value="6B">6° Año Básico</option>
+ <option value="7B">7° Año Básico</option>
+ <option value="8B">8° Año Básico</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-[11px] font-bold text-gray-600 mb-1">Profesor(a) Jefe</label>
+ <input type="text" id="global-head-teacher" onchange="updateCourseHeadTeacher(this.value)" placeholder="Ej: Patricia Almonacid S." class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+ </div>
+ <div>
+ <label class="block text-[11px] font-bold text-gray-600 mb-1">Período Escolar</label>
+ <select id="global-period-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+ <option value="S1">1° Semestre</option>
+ <option value="S2">2° Semestre</option>
+ <option value="ANUAL">Calificación Anual</option>
+ </select>
  </div>
  </div>
- <div class="flex flex-wrap gap-1.5 justify-center" id="grade-selector-container"></div>
  </div>
  </div>
 
@@ -209,7 +230,7 @@
  </div>
  <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
  <div class="min-w-[170px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Semestre</label>
+ <label class="block text-xs font-bold text-gray-600 mb-1">Período</label>
  <select id="semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
  <option value="S1">1° Semestre</option>
  <option value="S2">2° Semestre</option>
@@ -217,7 +238,7 @@
  </div>
  <div class="min-w-[230px]">
  <label class="block text-xs font-bold text-gray-600 mb-1">Seleccionar Asignatura</label>
- <select id="subject-selector" onchange="renderGradeMatrix()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
+ <select id="subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
  </div>
  </div>
  </div>
@@ -258,7 +279,7 @@
  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
  <div>
  <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
- <i data-lucide="calendar-check" class="text-blue-600"></i> Libro de Asistencia Mensual - <span class="current-grade-text text-blue-800">1° Básico</span>
+ <i data-lucide="calendar-check" class="text-blue-600"></i> Libro de Asistencia Mensual - <span class="current-grade-text text-blue-800">1° Año Básico</span>
  </h2>
  <p class="text-gray-500 text-sm">Marca asistencia día por día (clic en la celda) o pasa lista a todo el curso haciendo clic en el día arriba.</p>
  </div>
@@ -362,15 +383,16 @@
  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
  <div>
  <h2 class="text-base font-bold text-gray-900 flex items-center gap-2">
- <i data-lucide="user" class="text-blue-600"></i> Informe Escolar de Calificaciones Individual
+ <i data-lucide="user" class="text-blue-600"></i> Certificado Oficial de Calificaciones
  </h2>
- <p class="text-gray-500 text-sm">Selecciona un alumno y semestre para ver y descargar su informe listo para impresión.</p>
+ <p class="text-gray-500 text-sm">Selecciona un alumno y período para ver y descargar su certificado ministerial.</p>
  </div>
- <div class="min-w-[170px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Semestre del Informe</label>
+ <div class="min-w-[180px]">
+ <label class="block text-xs font-bold text-gray-600 mb-1">Período del Certificado</label>
  <select id="report-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
  <option value="S1">1° Semestre</option>
  <option value="S2">2° Semestre</option>
+ <option value="ANUAL">Calificación Anual</option>
  </select>
  </div>
  </div>
@@ -382,13 +404,13 @@
  </div>
  <div class="flex items-end">
  <button onclick="printReport()" class="w-full sm:w-auto bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shadow-md">
- <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Informe Individual
+ <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Certificado
  </button>
  </div>
  </div>
 
  <div class="border border-gray-300 rounded-xl bg-slate-100 p-4 md:p-8 flex justify-center">
- <div id="print-area-wrapper" class="bg-white shadow-lg border border-gray-200 rounded w-full max-w-[800px] p-8 text-black relative">
+ <div id="print-area-wrapper" class="bg-white shadow-lg border border-gray-200 rounded w-full max-w-[800px] p-6 text-black relative">
  <span class="absolute top-2 right-2 bg-yellow-100 text-yellow-800 font-bold text-[10px] px-2 py-0.5 rounded uppercase tracking-wider no-print">Vista Previa Impresión</span>
  <div id="report-view"></div>
  </div>
