@@ -38,7 +38,8 @@ let state = {
  grades: {},
  currentSubject: 'lenguaje',
  currentGrade: '1B',
- currentSemester: 'S1'
+ currentSemester: 'S1',
+ currentAttendanceMonth: '2026-03'
 };
 
 // Historial para deshacer cambios (Ctrl+Z / Botón Deshacer)
