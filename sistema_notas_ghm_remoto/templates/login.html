@@ -3,140 +3,216 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Acceso Docentes - Escuela García Hurtado de Mendoza</title>
+    <title>Acceso Docente • Escuela García Hurtado de Mendoza</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
 </head>
-<body class="bg-slate-100 min-h-screen flex flex-col justify-between text-gray-800">
+<body class="min-h-screen bg-gradient-to-br from-blue-950 via-blue-900 to-slate-900 flex items-center justify-center p-4">
 
-    <header class="bg-blue-900 text-white shadow-md border-b-4 border-yellow-400">
-        <div class="container mx-auto px-4 py-4 flex items-center gap-4">
-            <img src="{{ url_for('static', filename='img/garcia.png') }}" alt="Insignia" class="w-14 h-18 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
-            <div>
-                <h1 class="text-lg md:text-2xl font-bold tracking-tight">Escuela García Hurtado de Mendoza</h1>
-                <p class="text-xs text-yellow-300 font-semibold tracking-wider">OSORNO • PORTAL DOCENTE DE CALIFICACIONES</p>
-            </div>
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-blue-800/30">
+        <!-- ENCABEZADO INSTITUCIONAL -->
+        <div class="bg-blue-950 text-white px-6 py-6 text-center border-b-4 border-yellow-400">
+            <img src="{{ url_for('static', filename='img/garcia.png') }}"
+                 alt="Insignia Escuela García Hurtado de Mendoza"
+                 class="w-20 h-24 object-contain bg-white p-1.5 rounded-xl mx-auto mb-3 shadow-md"
+                 onerror="this.style.display='none'">
+            <h1 class="text-lg font-black uppercase tracking-tight leading-snug">
+                Escuela García Hurtado de Mendoza
+            </h1>
+            <p class="text-xs text-yellow-300 font-semibold mt-0.5">
+                Libro de Clases Digital • RBD: 7337-7 • Osorno
+            </p>
         </div>
-    </header>
 
-    <main class="flex-grow flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
-            <!-- Tabs Login / Registro -->
-            <div class="grid grid-cols-2 border-b border-gray-200 bg-gray-50">
-                <button id="auth-tab-login" onclick="switchAuthTab('login')" class="py-3.5 text-sm font-bold text-blue-800 bg-white border-b-2 border-blue-800 transition">
-                    Iniciar Sesión
+        <!-- SELECTOR DE MODO -->
+        <div class="grid grid-cols-3 bg-slate-100 border-b border-slate-200 text-xs font-bold">
+            <button type="button" id="mode-btn-login" onclick="switchAuthMode('login')"
+                    class="py-3 text-blue-900 bg-white border-b-2 border-blue-900 transition">
+                Iniciar Sesión
+            </button>
+            <button type="button" id="mode-btn-register" onclick="switchAuthMode('register')"
+                    class="py-3 text-slate-500 hover:text-slate-800 transition">
+                Crear Cuenta
+            </button>
+            <button type="button" id="mode-btn-reset" onclick="switchAuthMode('reset')"
+                    class="py-3 text-slate-500 hover:text-slate-800 transition">
+                Recuperar Clave
+            </button>
+        </div>
+
+        <div class="p-6">
+            <!-- ALERTA DE MENSAJES -->
+            <div id="auth-alert" class="hidden mb-4 p-3 rounded-lg text-xs font-semibold border"></div>
+
+            <!-- FORMULARIO 1: INICIAR SESIÓN -->
+            <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
+                    <div class="relative">
+                        <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="email" id="login-email" required placeholder="docente@escuela.cl"
+                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-bold text-slate-700">Contraseña</label>
+                        <button type="button" onclick="switchAuthMode('reset')" class="text-[11px] font-semibold text-blue-700 hover:underline">
+                            ¿Olvidaste tu contraseña?
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="password" id="login-password" required placeholder="••••••••"
+                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                    </div>
+                </div>
+                <button type="submit"
+                        class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                    <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar al Sistema
                 </button>
-                <button id="auth-tab-register" onclick="switchAuthTab('register')" class="py-3.5 text-sm font-bold text-gray-500 hover:text-gray-700 transition">
-                    Crear Cuenta Docente
+            </form>
+
+            <!-- FORMULARIO 2: CREAR CUENTA -->
+            <form id="form-register" onsubmit="handleRegister(event)" class="space-y-4 hidden">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo del Docente</label>
+                    <div class="relative">
+                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="text" id="reg-name" required placeholder="Ej: Patricia Almonacid S."
+                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
+                    <div class="relative">
+                        <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="email" id="reg-email" required placeholder="docente@escuela.cl"
+                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña (mínimo 4 caracteres)</label>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <input type="password" id="reg-password" required minlength="4" placeholder="••••••••"
+                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                    </div>
+                </div>
+                <button type="submit"
+                        class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i> Registrar Cuenta Docente
                 </button>
-            </div>
+            </form>
 
-            <div class="p-6 md:p-8">
-                <div id="auth-alert" class="hidden mb-4 p-3 rounded-lg text-xs font-semibold"></div>
-
-                <!-- FORMULARIO LOGIN -->
-                <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
-                    <div>
-                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Correo Institucional o Personal</label>
-                        <div class="relative">
-                            <i data-lucide="mail" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
-                            <input type="email" id="login-email" required placeholder="profesor@escuelaghm.cl" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                        </div>
+            <!-- FORMULARIO 3: RECUPERAR CONTRASEÑA POR CORREO -->
+            <div id="form-reset" class="space-y-4 hidden">
+                <!-- PASO A: PEDIR CÓDIGO -->
+                <form id="reset-step-1" onsubmit="handleSendResetCode(event)" class="space-y-4">
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-[11px] text-blue-900 leading-relaxed">
+                        Ingresa el correo con el que te registraste y te enviaremos un <strong>código de verificación de 6 dígitos</strong>.
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Contraseña</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tu Correo Electrónico Registrado</label>
                         <div class="relative">
-                            <i data-lucide="lock" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
-                            <input type="password" id="login-password" required placeholder="••••••••" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="email" id="reset-email" required placeholder="docente@escuela.cl"
+                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
                         </div>
                     </div>
-                    <button type="submit" class="w-full bg-blue-800 hover:bg-blue-900 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md flex items-center justify-center gap-2">
-                        <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar a mi Libro de Clases
+                    <button type="submit" id="btn-send-code"
+                            class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                        <i data-lucide="send" class="w-4 h-4"></i> Enviar Código al Correo
                     </button>
                 </form>
 
-                <!-- FORMULARIO REGISTRO -->
-                <form id="register-form" onsubmit="handleRegister(event)" class="hidden space-y-4">
+                <!-- PASO B: INGRESAR CÓDIGO Y NUEVA CONTRASEÑA -->
+                <form id="reset-step-2" onsubmit="handleConfirmReset(event)" class="space-y-4 hidden">
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-[11px] text-emerald-900 leading-relaxed">
+                        Revisa tu bandeja de entrada (o Spam). Ingresa el código de 6 dígitos que enviamos a <strong id="reset-target-email"></strong>.
+                    </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Nombre Completo del Profesor(a)</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Código de 6 Dígitos</label>
                         <div class="relative">
-                            <i data-lucide="user" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
-                            <input type="text" id="reg-name" required placeholder="Ej: Prof. Carolina Muñoz" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="text" id="reset-code" required maxlength="6" placeholder="123456"
+                                   class="w-full pl-9 pr-3 py-2.5 text-sm font-mono tracking-widest border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
                         </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Correo Electrónico</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nueva Contraseña (mín. 4 caracteres)</label>
                         <div class="relative">
-                            <i data-lucide="mail" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
-                            <input type="email" id="reg-email" required placeholder="profesor@escuelaghm.cl" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                            <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="password" id="reset-password" required minlength="4" placeholder="••••••••"
+                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
                         </div>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Crear Contraseña</label>
-                        <div class="relative">
-                            <i data-lucide="key-round" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
-                            <input type="password" id="reg-password" required minlength="4" placeholder="Mínimo 4 caracteres" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
-                        </div>
-                    </div>
-                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md flex items-center justify-center gap-2">
-                        <i data-lucide="user-plus" class="w-4 h-4"></i> Crear Cuenta y Entrar
+                    <button type="submit"
+                            class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i> Guardar Nueva Contraseña
+                    </button>
+                    <button type="button" onclick="resetForgotSteps()" class="w-full text-center text-xs text-slate-500 hover:text-blue-700">
+                        ← Cambiar correo o reenviar código
                     </button>
                 </form>
             </div>
         </div>
-    </main>
-
-    <footer class="bg-gray-900 text-gray-400 text-center py-4 text-xs border-t border-gray-800">
-        <p>© 2026 Escuela García Hurtado de Mendoza • Osorno, Chile</p>
-    </footer>
+    </div>
 
     <script>
         lucide.createIcons();
 
-        function switchAuthTab(tab) {
-            const loginForm = document.getElementById('login-form');
-            const regForm = document.getElementById('register-form');
-            const tabLogin = document.getElementById('auth-tab-login');
-            const tabReg = document.getElementById('auth-tab-register');
-            document.getElementById('auth-alert').classList.add('hidden');
-
-            if (tab === 'login') {
-                loginForm.classList.remove('hidden');
-                regForm.classList.add('hidden');
-                tabLogin.className = "py-3.5 text-sm font-bold text-blue-800 bg-white border-b-2 border-blue-800 transition";
-                tabReg.className = "py-3.5 text-sm font-bold text-gray-500 hover:text-gray-700 transition";
-            } else {
-                regForm.classList.remove('hidden');
-                loginForm.classList.add('hidden');
-                tabReg.className = "py-3.5 text-sm font-bold text-blue-800 bg-white border-b-2 border-blue-800 transition";
-                tabLogin.className = "py-3.5 text-sm font-bold text-gray-500 hover:text-gray-700 transition";
-            }
+        function showAuthAlert(msg, isError = true) {
+            const el = document.getElementById('auth-alert');
+            el.textContent = msg;
+            el.className = isError
+                ? 'mb-4 p-3 rounded-lg text-xs font-semibold border bg-red-50 border-red-300 text-red-700'
+                : 'mb-4 p-3 rounded-lg text-xs font-semibold border bg-emerald-50 border-emerald-300 text-emerald-700';
+            el.classList.remove('hidden');
         }
 
-        function showAlert(msg, isError = true) {
-            const box = document.getElementById('auth-alert');
-            box.innerText = msg;
-            box.className = isError
-                ? "mb-4 p-3 rounded-lg text-xs font-semibold bg-red-50 text-red-700 border border-red-200"
-                : "mb-4 p-3 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+        function resetForgotSteps() {
+            document.getElementById('reset-step-1').classList.remove('hidden');
+            document.getElementById('reset-step-2').classList.add('hidden');
+            document.getElementById('auth-alert').classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            document.getElementById('auth-alert').classList.add('hidden');
+            if (mode === 'reset') resetForgotSteps();
+
+            ['login', 'register', 'reset'].forEach(m => {
+                const form = document.getElementById(`form-${m}`);
+                const btn = document.getElementById(`mode-btn-${m}`);
+                if (m === mode) {
+                    form.classList.remove('hidden');
+                    btn.className = 'py-3 text-blue-900 bg-white border-b-2 border-blue-900 transition';
+                } else {
+                    form.classList.add('hidden');
+                    btn.className = 'py-3 text-slate-500 hover:text-slate-800 transition';
+                }
+            });
+            lucide.createIcons();
         }
 
         async function handleLogin(e) {
             e.preventDefault();
             const email = document.getElementById('login-email').value;
             const password = document.getElementById('login-password').value;
-
             const res = await fetch('/api/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password })
             });
             const data = await res.json();
-            if (res.ok) {
+            if (res.ok && data.status === 'ok') {
                 window.location.href = '/';
             } else {
-                showAlert(data.message || 'Error al iniciar sesión');
+                showAuthAlert(data.message || 'Error al iniciar sesión.');
             }
         }
 
@@ -145,17 +221,67 @@
             const full_name = document.getElementById('reg-name').value;
             const email = document.getElementById('reg-email').value;
             const password = document.getElementById('reg-password').value;
-
             const res = await fetch('/api/register', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ full_name, email, password })
             });
             const data = await res.json();
-            if (res.ok) {
+            if (res.ok && data.status === 'ok') {
                 window.location.href = '/';
             } else {
-                showAlert(data.message || 'Error al crear cuenta');
+                showAuthAlert(data.message || 'Error al registrar usuario.');
+            }
+        }
+
+        async function handleSendResetCode(e) {
+            e.preventDefault();
+            const email = document.getElementById('reset-email').value.trim();
+            const btn = document.getElementById('btn-send-code');
+            btn.disabled = true;
+            btn.textContent = 'Enviando código...';
+
+            try {
+                const res = await fetch('/api/forgot-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'ok') {
+                    document.getElementById('auth-alert').classList.add('hidden');
+                    document.getElementById('reset-target-email').textContent = email;
+                    document.getElementById('reset-step-1').classList.add('hidden');
+                    document.getElementById('reset-step-2').classList.remove('hidden');
+                } else {
+                    showAuthAlert(data.message || 'No se pudo enviar el código.');
+                }
+            } catch (err) {
+                showAuthAlert('Error de conexión con el servidor.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Código al Correo';
+                lucide.createIcons();
+            }
+        }
+
+        async function handleConfirmReset(e) {
+            e.preventDefault();
+            const email = document.getElementById('reset-email').value.trim();
+            const code = document.getElementById('reset-code').value.trim();
+            const new_password = document.getElementById('reset-password').value;
+
+            const res = await fetch('/api/reset-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, code, new_password })
+            });
+            const data = await res.json();
+            if (res.ok && data.status === 'ok') {
+                showAuthAlert('¡Contraseña actualizada! Entrando al sistema...', false);
+                setTimeout(() => { window.location.href = '/'; }, 800);
+            } else {
+                showAuthAlert(data.message || 'No se pudo cambiar la contraseña.');
             }
         }
     </script>
