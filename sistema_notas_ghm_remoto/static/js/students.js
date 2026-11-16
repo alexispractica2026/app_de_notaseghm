@@ -2,7 +2,7 @@ function addSingleStudent(event) {
     event.preventDefault();
     const nameInput = document.getElementById('student-name');
     const rutInput = document.getElementById('student-rut');
-    
+
     const name = nameInput.value.trim();
     const rut = rutInput.value.trim() || 'S/R';
 
@@ -10,8 +10,9 @@ function addSingleStudent(event) {
 
     pushHistorySnapshot();
 
-    const studentId = 'student_' + Date.now() + Math.random().toString(36).substr(2, 4);
-    const globalClasses = parseInt(document.getElementById('global-total-classes').value) || 45;
+    const studentId = 'student_' + Date.now() + Math.random().toString(36).substring(2, 6);
+    const classInput = document.getElementById('global-total-classes');
+    const globalClasses = (classInput && parseInt(classInput.value)) || 45;
 
     state.students.push({
         id: studentId,
@@ -28,13 +29,12 @@ function addSingleStudent(event) {
 
     nameInput.value = '';
     rutInput.value = '';
-    
+
     syncState();
     renderAll();
     showToast('Alumno registrado y guardado.', 'success');
 }
 
-// Modal de edición de alumno (Nombre, RUT, Curso)
 function openEditStudentModal(studentId) {
     const student = state.students.find(s => s.id === studentId);
     if (!student) return;
@@ -91,26 +91,28 @@ function importFromExcelFile(event) {
             const firstSheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[firstSheetName];
             const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-            
+
             if (rows.length === 0) {
                 showToast('El archivo Excel está vacío.', 'error');
                 return;
             }
 
             pushHistorySnapshot();
-            const globalClasses = parseInt(document.getElementById('global-total-classes').value) || 45;
+            const classInput = document.getElementById('global-total-classes');
+            const globalClasses = (classInput && parseInt(classInput.value)) || 45;
             let addedCount = 0;
 
             rows.forEach((row, index) => {
+                if (!row || row.length === 0) return;
                 if (index === 0 && (String(row[0]).toLowerCase().includes('nombre') || String(row[0]).toLowerCase().includes('alumno'))) {
-                    return; 
+                    return;
                 }
 
                 const name = row[0] ? String(row[0]).trim() : '';
                 const rut = row[1] ? String(row[1]).trim() : 'S/R';
 
                 if (name) {
-                    const studentId = 'student_xls_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+                    const studentId = 'student_xls_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
                     state.students.push({
                         id: studentId,
                         name: name,
@@ -148,10 +150,10 @@ function importFromExcelFile(event) {
 
 function addBulkStudents() {
     const bulkText = document.getElementById('bulk-names').value;
-    const lines = bulkText.split('
-');
+    const lines = bulkText.split(/\r?\n/);
     let addedCount = 0;
-    const globalClasses = parseInt(document.getElementById('global-total-classes').value) || 45;
+    const classInput = document.getElementById('global-total-classes');
+    const globalClasses = (classInput && parseInt(classInput.value)) || 45;
     const rutRegex = /^(\d{1,2}(\.?\d{3}){2}-?[\dkK])|(\d{7,8}-?[\dkK])$/;
 
     pushHistorySnapshot();
@@ -164,8 +166,8 @@ function addBulkStudents() {
         let rut = 'S/R';
         let parts = [];
 
-        if (trimmedLine.includes('	')) {
-            parts = trimmedLine.split('	');
+        if (trimmedLine.includes('\t')) {
+            parts = trimmedLine.split('\t');
         } else if (trimmedLine.includes(';')) {
             parts = trimmedLine.split(';');
         } else if (trimmedLine.includes(',')) {
@@ -211,7 +213,7 @@ function addBulkStudents() {
         rut = rut.trim();
 
         if (name) {
-            const studentId = 'student_' + Date.now() + Math.random().toString(36).substr(2, 4);
+            const studentId = 'student_' + Date.now() + Math.random().toString(36).substring(2, 6);
             state.students.push({
                 id: studentId,
                 name: name,
@@ -229,7 +231,7 @@ function addBulkStudents() {
     });
 
     document.getElementById('bulk-names').value = '';
-    
+
     if (addedCount > 0) {
         syncState();
         renderAll();
@@ -268,6 +270,7 @@ function removeStudentsFromCurrentGrade() {
 
 function renderStudentsList() {
     const container = document.getElementById('students-list-body');
+    if (!container) return;
     const filtered = getFilteredStudents();
 
     if (filtered.length === 0) {
