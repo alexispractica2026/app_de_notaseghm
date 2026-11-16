@@ -61,8 +61,12 @@ function buildStudentCertificateHtml(student) {
     const headTeacher = (state.headTeachers && state.headTeachers[gradeCode]) || 'Profesor(a) Jefe';
 
     const periodTitle = period === 'ANUAL'
-        ? `INFORME ANUAL DE CALIFICACIONES ${year}`
-        : `INFORME DE NOTAS - ${period === 'S1' ? '1° SEMESTRE' : '2° SEMESTRE'} ${year}`;
+        ? 'CERTIFICADO ANUAL DE CALIFICACIONES'
+        : `CERTIFICADO DE CALIFICACIONES - ${period === 'S1' ? '1° SEMESTRE' : '2° SEMESTRE'}`;
+
+    const periodLabel = period === 'ANUAL'
+        ? 'Calificación Anual'
+        : (period === 'S1' ? '1° Semestre' : '2° Semestre');
 
     const rowsHtml = SUBJECTS.map(subj => {
         const isConcept = subj.type === 'concept';
@@ -70,48 +74,38 @@ function buildStudentCertificateHtml(student) {
         const s2 = getStudentSubjectAverage(student.id, subj.id, 'S2');
         const anual = getStudentAnnualSubjectAverage(student.id, subj.id);
 
-        const fmt = (val) => {
-            if (val === null || val === undefined) return '-';
-            return isConcept ? val : Number(val).toFixed(1);
-        };
+        const activeVal = period === 'ANUAL' ? anual : (period === 'S1' ? s1 : s2);
 
-        const color = (val) => {
-            if (val === null || val === undefined) return 'text-gray-400';
-            const bad = isConcept ? (val === 'I') : (Number(val) < 4.0);
-            return bad ? 'text-red-600 font-bold' : 'text-gray-900 font-semibold';
-        };
-
-        if (period === 'ANUAL') {
-            return `
-                <tr class="border-b border-gray-300">
-                    <td class="py-1.5 px-2 text-left font-medium">${subj.name}</td>
-                    <td class="py-1.5 px-2 text-center ${color(s1)}">${fmt(s1)}</td>
-                    <td class="py-1.5 px-2 text-center ${color(s2)}">${fmt(s2)}</td>
-                    <td class="py-1.5 px-2 text-center bg-gray-100 font-bold ${color(anual)}">${fmt(anual)}</td>
-                </tr>
-            `;
-        }
-
-        const activeVal = period === 'S1' ? s1 : s2;
-        const subGrades = state.grades[student.id]?.[period]?.[subj.id] || [];
-        const partials = subGrades
+        const gS1 = (state.grades[student.id]?.S1?.[subj.id] || [])
             .filter(g => g !== null && g !== '')
-            .map(g => isConcept ? g : Number(g).toFixed(1))
-            .join(' - ');
+            .map(g => isConcept ? g : Number(g).toFixed(1));
+        const gS2 = (state.grades[student.id]?.S2?.[subj.id] || [])
+            .filter(g => g !== null && g !== '')
+            .map(g => isConcept ? g : Number(g).toFixed(1));
+
+        const partialsList = period === 'ANUAL' ? [...gS1, ...gS2] : (period === 'S1' ? gS1 : gS2);
+        const partialsHtml = partialsList.length > 0
+            ? `<span class="text-blue-700 font-medium tracking-wide">${partialsList.join(' ')}</span>`
+            : `<span class="italic text-gray-500">Sin Notas</span>`;
+
+        const fmtVal = activeVal === null || activeVal === undefined
+            ? '-'
+            : (isConcept ? activeVal : Number(activeVal).toFixed(1));
+
+        const valColor = activeVal === null || activeVal === undefined
+            ? 'text-gray-500'
+            : ((isConcept ? activeVal === 'I' : Number(activeVal) < 4.0) ? 'text-red-600 font-bold' : 'text-blue-700 font-bold');
 
         return `
-            <tr class="border-b border-gray-300">
-                <td class="py-1.5 px-2 text-left font-medium">${subj.name}</td>
-                <td class="py-1.5 px-2 text-left text-[11px] text-gray-600">${partials || 'Sin calificaciones'}</td>
-                <td class="py-1.5 px-2 text-center bg-gray-100 font-bold ${color(activeVal)}">${fmt(activeVal)}</td>
+            <tr class="border-b border-gray-800">
+                <td class="py-1.5 px-3 text-left border-r border-gray-800 font-medium text-gray-900">${subj.name}</td>
+                <td class="py-1.5 px-3 text-center border-r border-gray-800 text-[11px]">${partialsHtml}</td>
+                <td class="py-1.5 px-3 text-center ${valColor}">${fmtVal}</td>
             </tr>
         `;
     }).join('');
 
-    const genS1 = computeGeneralAverageForPeriod(student.id, 'S1');
-    const genS2 = computeGeneralAverageForPeriod(student.id, 'S2');
-    const genAnual = computeGeneralAverageForPeriod(student.id, 'ANUAL');
-
+    const genAvg = computeGeneralAverageForPeriod(student.id, period);
     const attStats = period === 'ANUAL'
         ? getStudentAnnualAttendanceStats(student)
         : getStudentSemesterAttendanceStats(student, period);
@@ -120,68 +114,99 @@ function buildStudentCertificateHtml(student) {
         ? [student.attendanceObs?.S1, student.attendanceObs?.S2].filter(Boolean).join(' | ')
         : (student.attendanceObs?.[period] || '');
 
-    const tableHeader = period === 'ANUAL'
-        ? `<tr class="bg-blue-950 text-white text-[11px] uppercase">
-            <th class="py-2 px-2 text-left">Asignatura</th>
-            <th class="py-2 px-2 text-center w-20">1° Sem</th>
-            <th class="py-2 px-2 text-center w-20">2° Sem</th>
-            <th class="py-2 px-2 text-center w-24">Prom. Final</th>
-           </tr>`
-        : `<tr class="bg-blue-950 text-white text-[11px] uppercase">
-            <th class="py-2 px-2 text-left">Asignatura</th>
-            <th class="py-2 px-2 text-left">Calificaciones Parciales</th>
-            <th class="py-2 px-2 text-center w-24">Promedio</th>
-           </tr>`;
-
-    const summaryRow = period === 'ANUAL'
-        ? `<tr class="bg-blue-50 font-bold border-t-2 border-blue-950">
-            <td class="py-2 px-2 text-left">PROMEDIO GENERAL</td>
-            <td class="py-2 px-2 text-center">${genS1 !== null ? genS1.toFixed(1) : '-'}</td>
-            <td class="py-2 px-2 text-center">${genS2 !== null ? genS2.toFixed(1) : '-'}</td>
-            <td class="py-2 px-2 text-center text-blue-950 text-sm">${genAnual !== null ? genAnual.toFixed(1) : '-'}</td>
-           </tr>`
-        : `<tr class="bg-blue-50 font-bold border-t-2 border-blue-950">
-            <td class="py-2 px-2 text-left" colspan="2">PROMEDIO GENERAL DEL PERÍODO</td>
-            <td class="py-2 px-2 text-center text-blue-950 text-sm">${(period === 'S1' ? genS1 : genS2) !== null ? (period === 'S1' ? genS1 : genS2).toFixed(1) : '-'}</td>
-           </tr>`;
+    const approved = genAvg !== null && genAvg >= 4.0 && attStats.pct >= 85;
+    const statusText = genAvg === null
+        ? 'EN PROCESO'
+        : (approved ? 'APROBADO(A)' : 'REPROBADO(A)');
+    const statusColor = genAvg === null
+        ? 'text-gray-700'
+        : (approved ? 'text-emerald-700' : 'text-red-600');
 
     return `
-        <div class="certificate-page p-2 text-xs text-gray-900">
-            <div class="flex items-center justify-between border-b-2 border-blue-950 pb-3 mb-4">
-                <div>
-                    <h1 class="text-base font-black text-blue-950 uppercase">Escuela García Hurtado de Mendoza</h1>
-                    <p class="text-[11px] text-gray-600 font-semibold">RBD 7337-7 • OSORNO, REGIÓN DE LOS LAGOS • CHILE</p>
+        <div class="certificate-page p-2 text-xs text-gray-900 bg-white">
+            <!-- ENCABEZADO OFICIAL CON LOGO -->
+            <div class="flex items-center justify-between border-b-2 border-blue-900 pb-3 mb-4">
+                <div class="flex items-center gap-3">
+                    <img src="/static/img/garcia.jpg" alt="Insignia Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain" onerror="this.style.display='none'">
+                    <div>
+                        <h1 class="text-base font-black text-blue-900 uppercase tracking-tight">ESCUELA GARCÍA HURTADO DE MENDOZA</h1>
+                        <p class="text-[11px] text-gray-600 font-medium">Osorno, Región de Los Lagos, Chile | RBD: 7337-7</p>
+                    </div>
                 </div>
-                <div class="text-right">
-                    <span class="inline-block bg-blue-950 text-white text-[10px] font-bold px-2.5 py-1 rounded">AÑO ESCOLAR ${year}</span>
+                <div class="text-right text-[10px] leading-tight">
+                    <div class="font-extrabold text-gray-800 uppercase">MINISTERIO DE EDUCACIÓN</div>
+                    <div class="font-bold text-gray-700">República de Chile</div>
+                    <div class="text-blue-900 font-bold mt-1">Año Escolar ${year}</div>
                 </div>
             </div>
 
-            <h2 class="text-center font-black text-sm uppercase tracking-wide mb-4 underline">${periodTitle}</h2>
+            <!-- TÍTULO -->
+            <h2 class="text-center font-black text-base uppercase tracking-wide mb-3 text-gray-900">${periodTitle}</h2>
 
-            <div class="grid grid-cols-2 gap-2 bg-gray-50 border border-gray-300 rounded p-3 mb-4 text-xs">
-                <div><span class="font-bold">Estudiante:</span> ${escapeHtml(student.name)}</div>
-                <div><span class="font-bold">RUT:</span> ${escapeHtml(student.rut || 'Sin registro')}</div>
-                <div><span class="font-bold">Curso:</span> ${gradeLabel}</div>
-                <div><span class="font-bold">Profesor(a) Jefe:</span> ${escapeHtml(headTeacher)}</div>
+            <!-- DECRETO MINISTERIAL -->
+            <div class="border border-gray-300 bg-gray-50/70 p-2.5 mb-4 text-[10px] leading-relaxed text-gray-700 text-justify">
+                RECONOCIDO OFICIALMENTE POR EL MINISTERIO DE EDUCACIÓN DE LA REPÚBLICA DE CHILE SEGÚN Res.Rec. Oficial/doc Traspaso N° 9965 del año 1981 ROL BASE DE DATOS N° 7337 - 7 OTORGA EL PRESENTE CERTIFICADO DE CALIFICACIONES ANUALES Y SITUACION FINAL A DON(A) <strong class="text-gray-950 uppercase">${escapeHtml(student.name)}</strong> RUN: <strong class="text-gray-950">${escapeHtml(student.rut || 'Sin registro')}</strong> DEL CURSO <strong class="text-gray-950 uppercase">${gradeLabel}</strong> DE ENSEÑANZA BÁSICA DE ACUERDO AL PLAN Y PROGRAMAS DE ESTUDIOS APROBADOS POR DECRETO O RESOL. EXENTA N° 2960 DEL AÑO 2012 Y REGLAMENTO DE EVALUACION Y PROMOCION DTO.EXENTO N°67 DE 2018.
             </div>
 
-            <table class="w-full border border-gray-300 border-collapse mb-4">
-                <thead>${tableHeader}</thead>
+            <!-- DATOS DEL ESTUDIANTE -->
+            <div class="grid grid-cols-2 gap-x-6 gap-y-1.5 mb-4 text-xs">
+                <div class="border-b border-dotted border-gray-400 pb-1">
+                    <span class="font-bold text-gray-900">Estudiante:</span> <span class="uppercase">${escapeHtml(student.name)}</span>
+                </div>
+                <div class="border-b border-dotted border-gray-400 pb-1">
+                    <span class="font-bold text-gray-900">RUN:</span> ${escapeHtml(student.rut || 'Sin registro')}
+                </div>
+                <div class="border-b border-dotted border-gray-400 pb-1">
+                    <span class="font-bold text-gray-900">Curso:</span> ${gradeLabel}
+                </div>
+                <div class="border-b border-dotted border-gray-400 pb-1">
+                    <span class="font-bold text-gray-900">Período Académico:</span> ${periodLabel}
+                </div>
+                <div class="border-b border-dotted border-gray-400 pb-1">
+                    <span class="font-bold text-gray-900">Profesor(a) Jefe:</span> ${escapeHtml(headTeacher)}
+                </div>
+                <div class="border-b border-dotted border-gray-400 pb-1">
+                    <span class="font-bold text-gray-900">Establecimiento:</span> Escuela García Hurtado de Mendoza
+                </div>
+            </div>
+
+            <!-- TABLA DE CALIFICACIONES -->
+            <h3 class="font-bold text-xs text-gray-900 mb-1.5">Calificaciones de Plan de Estudios</h3>
+            <table class="w-full border border-gray-800 border-collapse mb-3 text-xs">
+                <thead>
+                    <tr class="bg-gray-100 border-b border-gray-800 text-gray-900 font-bold">
+                        <th class="py-2 px-3 text-left border-r border-gray-800 w-56">Asignatura</th>
+                        <th class="py-2 px-3 text-center border-r border-gray-800">Calificaciones Parciales</th>
+                        <th class="py-2 px-3 text-center w-24">Promedio<br>Período</th>
+                    </tr>
+                </thead>
                 <tbody>
                     ${rowsHtml}
-                    ${summaryRow}
                 </tbody>
             </table>
 
-            <div class="border border-gray-300 rounded p-3 mb-8 bg-gray-50">
-                <div class="flex justify-between font-bold mb-1">
-                    <span>Porcentaje de Asistencia: ${attStats.pct}%</span>
-                    <span>Días Asistidos: ${attStats.attended} / ${attStats.total || 'Sin registro'}</span>
+            <!-- RESUMEN PROMEDIO Y ASISTENCIA -->
+            <div class="grid grid-cols-2 gap-3 mb-2">
+                <div class="border border-gray-800 px-3 py-2 font-black text-xs uppercase">
+                    PROMEDIO GENERAL PLANILLA (*): <span class="text-blue-700 text-sm">${genAvg !== null ? genAvg.toFixed(1) : '-'}</span>
                 </div>
-                <p class="text-[11px] text-gray-700"><span class="font-bold">Observaciones:</span> ${escapeHtml(obsText || 'Sin observaciones registradas.')}</p>
+                <div class="border border-gray-800 px-3 py-2 font-black text-xs uppercase">
+                    ASISTENCIA ACUMULADA: <span class="${attStats.pct >= 85 ? 'text-emerald-700' : 'text-red-600'} text-sm">${attStats.pct}%</span>
+                </div>
             </div>
 
+            <p class="text-[10px] italic text-gray-600 mb-3">
+                (*) Según Reglamento Decreto Exento N° 67 de 2018, las calificaciones cualitativas (conceptos en Orientación y Religión) no influyen en el promedio general del estudiante.
+            </p>
+
+            <!-- SITUACIÓN FINAL -->
+            <div class="border border-gray-800 px-3 py-2 font-black text-xs uppercase mb-3">
+                SITUACIÓN FINAL ACADÉMICA: <span class="${statusColor}">${statusText}</span>
+            </div>
+
+            ${obsText ? `<div class="text-[11px] text-gray-700 mb-6"><span class="font-bold">Observaciones:</span> ${escapeHtml(obsText)}</div>` : '<div class="mb-8"></div>'}
+
+            <!-- FIRMAS -->
             <div class="grid grid-cols-2 gap-12 pt-8 text-center text-[11px]">
                 <div>
                     <div class="border-t border-gray-800 pt-1 font-bold">${escapeHtml(headTeacher)}</div>
@@ -249,7 +274,7 @@ function printCourseActa() {
     const period = state.currentSemester || 'S1';
     const periodLabel = period === 'ANUAL' ? 'ANUAL' : (period === 'S1' ? '1° SEMESTRE' : '2° SEMESTRE');
 
-    const headers = SUBJECTS.map(s => `<th class="border border-gray-400 px-1 py-1 text-[9px] text-center">${s.name.slice(0, 6)}.</th>`).join('');
+    const headers = SUBJECTS.map(s => `<th class="border border-gray-800 px-1 py-1 text-[9px] text-center">${s.name.slice(0, 6)}.</th>`).join('');
 
     const rows = filtered.map((st, i) => {
         const cells = SUBJECTS.map(subj => {
@@ -257,7 +282,7 @@ function printCourseActa() {
                 ? getStudentAnnualSubjectAverage(st.id, subj.id)
                 : getStudentSubjectAverage(st.id, subj.id, period);
             const disp = val === null ? '-' : (subj.type === 'concept' ? val : Number(val).toFixed(1));
-            return `<td class="border border-gray-400 px-1 py-1 text-center text-[10px]">${disp}</td>`;
+            return `<td class="border border-gray-800 px-1 py-1 text-center text-[10px]">${disp}</td>`;
         }).join('');
 
         const gen = computeGeneralAverageForPeriod(st.id, period);
@@ -265,27 +290,39 @@ function printCourseActa() {
 
         return `
             <tr>
-                <td class="border border-gray-400 px-1 py-1 text-center text-[10px]">${i + 1}</td>
-                <td class="border border-gray-400 px-2 py-1 text-left text-[10px] font-semibold">${escapeHtml(st.name)}</td>
+                <td class="border border-gray-800 px-1 py-1 text-center text-[10px]">${i + 1}</td>
+                <td class="border border-gray-800 px-2 py-1 text-left text-[10px] font-semibold uppercase">${escapeHtml(st.name)}</td>
                 ${cells}
-                <td class="border border-gray-400 px-1 py-1 text-center text-[10px] font-bold bg-gray-100">${gen !== null ? gen.toFixed(1) : '-'}</td>
-                <td class="border border-gray-400 px-1 py-1 text-center text-[10px]">${att.pct}%</td>
+                <td class="border border-gray-800 px-1 py-1 text-center text-[10px] font-bold bg-gray-100">${gen !== null ? gen.toFixed(1) : '-'}</td>
+                <td class="border border-gray-800 px-1 py-1 text-center text-[10px]">${att.pct}%</td>
             </tr>
         `;
     }).join('');
 
     printArea.innerHTML = `
         <div class="p-2">
-            <h1 class="text-sm font-black uppercase text-center">Escuela García Hurtado de Mendoza • RBD 7337-7 • Osorno</h1>
-            <h2 class="text-xs font-bold text-center mb-3">ACTA DE CALIFICACIONES Y ASISTENCIA • ${gradeLabel.toUpperCase()} • ${periodLabel} ${year}</h2>
-            <table class="w-full border-collapse border border-gray-400">
+            <div class="flex items-center justify-between border-b-2 border-blue-900 pb-2 mb-3">
+                <div class="flex items-center gap-3">
+                    <img src="/static/img/garcia.jpg" alt="Logo" class="w-12 h-14 object-contain" onerror="this.style.display='none'">
+                    <div>
+                        <h1 class="text-sm font-black text-blue-900 uppercase">Escuela García Hurtado de Mendoza</h1>
+                        <p class="text-[10px] text-gray-600">Osorno, Región de Los Lagos, Chile | RBD: 7337-7</p>
+                    </div>
+                </div>
+                <div class="text-right text-[10px] font-bold">
+                    <div>MINISTERIO DE EDUCACIÓN</div>
+                    <div>ACTA OFICIAL ${year}</div>
+                </div>
+            </div>
+            <h2 class="text-xs font-bold text-center mb-3 uppercase">ACTA DE CALIFICACIONES Y ASISTENCIA • ${gradeLabel} • ${periodLabel} ${year}</h2>
+            <table class="w-full border-collapse border border-gray-800">
                 <thead>
-                    <tr class="bg-gray-200">
-                        <th class="border border-gray-400 px-1 py-1 text-[9px]">N°</th>
-                        <th class="border border-gray-400 px-2 py-1 text-left text-[9px]">Estudiante</th>
+                    <tr class="bg-gray-100">
+                        <th class="border border-gray-800 px-1 py-1 text-[9px]">N°</th>
+                        <th class="border border-gray-800 px-2 py-1 text-left text-[9px]">Estudiante</th>
                         ${headers}
-                        <th class="border border-gray-400 px-1 py-1 text-[9px]">PROM</th>
-                        <th class="border border-gray-400 px-1 py-1 text-[9px]">ASIST</th>
+                        <th class="border border-gray-800 px-1 py-1 text-[9px]">PROM</th>
+                        <th class="border border-gray-800 px-1 py-1 text-[9px]">ASIST</th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>
