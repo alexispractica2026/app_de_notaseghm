@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acceso Docentes - Escuela García Hurtado de Mendoza</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col justify-between text-gray-800">
+
+    <header class="bg-blue-900 text-white shadow-md border-b-4 border-yellow-400">
+        <div class="container mx-auto px-4 py-4 flex items-center gap-4">
+            <img src="{{ url_for('static', filename='img/garcia.jpg') }}" alt="Insignia" class="w-14 h-18 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
+            <div>
+                <h1 class="text-lg md:text-2xl font-bold tracking-tight">Escuela García Hurtado de Mendoza</h1>
+                <p class="text-xs text-yellow-300 font-semibold tracking-wider">OSORNO • PORTAL DOCENTE DE CALIFICACIONES</p>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+            <!-- Tabs Login / Registro -->
+            <div class="grid grid-cols-2 border-b border-gray-200 bg-gray-50">
+                <button id="auth-tab-login" onclick="switchAuthTab('login')" class="py-3.5 text-sm font-bold text-blue-800 bg-white border-b-2 border-blue-800 transition">
+                    Iniciar Sesión
+                </button>
+                <button id="auth-tab-register" onclick="switchAuthTab('register')" class="py-3.5 text-sm font-bold text-gray-500 hover:text-gray-700 transition">
+                    Crear Cuenta Docente
+                </button>
+            </div>
+
+            <div class="p-6 md:p-8">
+                <div id="auth-alert" class="hidden mb-4 p-3 rounded-lg text-xs font-semibold"></div>
+
+                <!-- FORMULARIO LOGIN -->
+                <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Correo Institucional o Personal</label>
+                        <div class="relative">
+                            <i data-lucide="mail" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
+                            <input type="email" id="login-email" required placeholder="profesor@escuelaghm.cl" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Contraseña</label>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
+                            <input type="password" id="login-password" required placeholder="••••••••" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-blue-800 hover:bg-blue-900 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md flex items-center justify-center gap-2">
+                        <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar a mi Libro de Clases
+                    </button>
+                </form>
+
+                <!-- FORMULARIO REGISTRO -->
+                <form id="register-form" onsubmit="handleRegister(event)" class="hidden space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Nombre Completo del Profesor(a)</label>
+                        <div class="relative">
+                            <i data-lucide="user" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
+                            <input type="text" id="reg-name" required placeholder="Ej: Prof. Carolina Muñoz" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Correo Electrónico</label>
+                        <div class="relative">
+                            <i data-lucide="mail" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
+                            <input type="email" id="reg-email" required placeholder="profesor@escuelaghm.cl" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 mb-1 uppercase">Crear Contraseña</label>
+                        <div class="relative">
+                            <i data-lucide="key-round" class="w-4 h-4 text-gray-400 absolute left-3 top-3"></i>
+                            <input type="password" id="reg-password" required minlength="4" placeholder="Mínimo 4 caracteres" class="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md flex items-center justify-center gap-2">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Crear Cuenta y Entrar
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-gray-900 text-gray-400 text-center py-4 text-xs border-t border-gray-800">
+        <p>© 2026 Escuela García Hurtado de Mendoza • Osorno, Chile</p>
+    </footer>
+
+    <script>
+        lucide.createIcons();
+
+        function switchAuthTab(tab) {
+            const loginForm = document.getElementById('login-form');
+            const regForm = document.getElementById('register-form');
+            const tabLogin = document.getElementById('auth-tab-login');
+            const tabReg = document.getElementById('auth-tab-register');
+            document.getElementById('auth-alert').classList.add('hidden');
+
+            if (tab === 'login') {
+                loginForm.classList.remove('hidden');
+                regForm.classList.add('hidden');
+                tabLogin.className = "py-3.5 text-sm font-bold text-blue-800 bg-white border-b-2 border-blue-800 transition";
+                tabReg.className = "py-3.5 text-sm font-bold text-gray-500 hover:text-gray-700 transition";
+            } else {
+                regForm.classList.remove('hidden');
+                loginForm.classList.add('hidden');
+                tabReg.className = "py-3.5 text-sm font-bold text-blue-800 bg-white border-b-2 border-blue-800 transition";
+                tabLogin.className = "py-3.5 text-sm font-bold text-gray-500 hover:text-gray-700 transition";
+            }
+        }
+
+        function showAlert(msg, isError = true) {
+            const box = document.getElementById('auth-alert');
+            box.innerText = msg;
+            box.className = isError
+                ? "mb-4 p-3 rounded-lg text-xs font-semibold bg-red-50 text-red-700 border border-red-200"
+                : "mb-4 p-3 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                window.location.href = '/';
+            } else {
+                showAlert(data.message || 'Error al iniciar sesión');
+            }
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const full_name = document.getElementById('reg-name').value;
+            const email = document.getElementById('reg-email').value;
+            const password = document.getElementById('reg-password').value;
+
+            const res = await fetch('/api/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ full_name, email, password })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                window.location.href = '/';
+            } else {
+                showAlert(data.message || 'Error al crear cuenta');
+            }
+        }
+    </script>
+</body>
+</html>
