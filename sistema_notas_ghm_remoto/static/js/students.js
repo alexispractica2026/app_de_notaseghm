@@ -1,304 +1,231 @@
+function getFilteredStudents() {
+    const grade = state.currentGrade || '1B';
+    return (state.students || [])
+        .filter(s => s.grade === grade)
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
 function addSingleStudent(event) {
- event.preventDefault();
- const nameInput = document.getElementById('student-name');
- const rutInput = document.getElementById('student-rut');
+    event.preventDefault();
+    const nameInput = document.getElementById('student-name');
+    const rutInput = document.getElementById('student-rut');
+    const name = nameInput.value.trim();
+    const rut = rutInput.value.trim();
 
- const name = nameInput.value.trim();
- const rut = rutInput.value.trim() || 'S/R';
+    if (!name) return;
 
- if (!name) return;
+    pushHistorySnapshot();
+    const newStudent = {
+        id: `stu_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        name,
+        rut,
+        grade: state.currentGrade || '1B',
+        attendanceCalendar: {},
+        attendanceObs: { S1: '', S2: '' }
+    };
 
- pushHistorySnapshot();
+    state.students.push(newStudent);
+    state.grades[newStudent.id] = { S1: {}, S2: {} };
 
- const studentId = 'student_' + Date.now() + Math.random().toString(36).substring(2, 6);
+    nameInput.value = '';
+    rutInput.value = '';
 
- state.students.push({
- id: studentId,
- name: name,
- rut: rut,
- grade: state.currentGrade,
- attendance: { total: 45, attended: 45 },
- attendanceCalendar: {},
- attendanceObs: { S1: '', S2: '' }
- });
-
- state.grades[studentId] = { S1: {}, S2: {} };
- SUBJECTS.forEach(sub => {
- state.grades[studentId].S1[sub.id] = Array(10).fill(null);
- state.grades[studentId].S2[sub.id] = Array(10).fill(null);
- });
-
- nameInput.value = '';
- rutInput.value = '';
-
- syncState();
- renderAll();
- showToast('Alumno registrado y guardado.', 'success');
-}
-
-// Modal de edición de alumno (Nombre, RUT, Curso)
-function openEditStudentModal(studentId) {
- const student = state.students.find(s => s.id === studentId);
- if (!student) return;
-
- document.getElementById('edit-student-id').value = student.id;
- document.getElementById('edit-student-name').value = student.name;
- document.getElementById('edit-student-rut').value = student.rut;
-
- const gradeSelect = document.getElementById('edit-student-grade');
- gradeSelect.innerHTML = GRADES.map(g =>
- `<option value="${g.id}" ${g.id === student.grade ? 'selected' : ''}>${g.name}</option>`
- ).join('');
-
- document.getElementById('edit-student-modal').classList.remove('hidden');
- document.getElementById('edit-student-modal').classList.add('flex');
-}
-
-function closeEditStudentModal() {
- document.getElementById('edit-student-modal').classList.add('hidden');
- document.getElementById('edit-student-modal').classList.remove('flex');
-}
-
-function saveEditedStudent(event) {
- event.preventDefault();
- const id = document.getElementById('edit-student-id').value;
- const newName = document.getElementById('edit-student-name').value.trim();
- const newRut = document.getElementById('edit-student-rut').value.trim() || 'S/R';
- const newGrade = document.getElementById('edit-student-grade').value;
-
- const student = state.students.find(s => s.id === id);
- if (!student || !newName) return;
-
- pushHistorySnapshot();
-
- student.name = newName;
- student.rut = newRut;
- student.grade = newGrade;
-
- closeEditStudentModal();
- syncState();
- renderAll();
- showToast('Datos del estudiante actualizados correctamente.', 'success');
-}
-
-function importFromExcelFile(event) {
- const file = event.target.files[0];
- if (!file) return;
-
- const reader = new FileReader();
- reader.onload = function(e) {
- try {
- const data = new Uint8Array(e.target.result);
- const workbook = XLSX.read(data, { type: 'array' });
- const firstSheetName = workbook.SheetNames[0];
- const worksheet = workbook.Sheets[firstSheetName];
- const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
- if (rows.length === 0) {
- showToast('El archivo Excel está vacío.', 'error');
- return;
- }
-
- pushHistorySnapshot();
- let addedCount = 0;
-
- rows.forEach((row, index) => {
- if (!row || row.length === 0) return;
- if (index === 0 && (String(row[0]).toLowerCase().includes('nombre') || String(row[0]).toLowerCase().includes('alumno'))) {
- return;
- }
-
- const name = row[0] ? String(row[0]).trim() : '';
- const rut = row[1] ? String(row[1]).trim() : 'S/R';
-
- if (name) {
- const studentId = 'student_xls_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
- state.students.push({
- id: studentId,
- name: name,
- rut: rut,
- grade: state.currentGrade,
- attendance: { total: 45, attended: 45 },
- attendanceCalendar: {},
- attendanceObs: { S1: '', S2: '' }
- });
-
- state.grades[studentId] = { S1: {}, S2: {} };
- SUBJECTS.forEach(sub => {
- state.grades[studentId].S1[sub.id] = Array(10).fill(null);
- state.grades[studentId].S2[sub.id] = Array(10).fill(null);
- });
- addedCount++;
- }
- });
-
- document.getElementById('excel-file-input').value = '';
-
- if (addedCount > 0) {
- syncState();
- renderAll();
- showToast(`Se cargaron con éxito ${addedCount} alumnos desde Excel.`, 'success');
- } else {
- historyStack.pop();
- updateUndoButtonUI();
- showToast('No se encontraron registros en el archivo.', 'error');
- }
- } catch (error) {
- console.error(error);
- showToast('Ocurrió un error al procesar el archivo Excel.', 'error');
- }
- };
- reader.readAsArrayBuffer(file);
+    syncState();
+    renderAll();
+    showToast('Estudiante registrado correctamente.', 'success');
 }
 
 function addBulkStudents() {
- const bulkText = document.getElementById('bulk-names').value;
- const lines = bulkText.split(/\r?\n/);
- let addedCount = 0;
- const rutRegex = /^(\d{1,2}(\.?\d{3}){2}-?[\dkK])|(\d{7,8}-?[\dkK])$/;
+    const textarea = document.getElementById('bulk-names');
+    if (!textarea) return;
+    const lines = textarea.value.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) return;
 
- pushHistorySnapshot();
+    pushHistorySnapshot();
+    let count = 0;
 
- lines.forEach(line => {
- const trimmedLine = line.trim();
- if (!trimmedLine) return;
+    lines.forEach((line, idx) => {
+        let name = line;
+        let rut = '';
 
- let name = trimmedLine;
- let rut = 'S/R';
- let parts = [];
+        if (line.includes('\t')) {
+            const parts = line.split('\t').map(p => p.trim());
+            name = parts[0] || '';
+            rut = parts[1] || '';
+        } else {
+            const rutMatch = line.match(/(\d{1,2}\.?\d{3}\.?\d{3}-[\dkK])$/);
+            if (rutMatch) {
+                rut = rutMatch[1];
+                name = line.replace(rut, '').trim();
+            }
+        }
 
- if (trimmedLine.includes('\t')) {
- parts = trimmedLine.split('\t');
- } else if (trimmedLine.includes(';')) {
- parts = trimmedLine.split(';');
- } else if (trimmedLine.includes(',')) {
- const tempParts = trimmedLine.split(',');
- const lastPart = tempParts[tempParts.length - 1].trim();
- if (rutRegex.test(lastPart) || lastPart.includes('-') || (lastPart.length >= 7 && lastPart.length <= 10)) {
- rut = lastPart;
- tempParts.pop();
- name = tempParts.join(',').trim();
- } else {
- parts = tempParts;
- }
- } else {
- parts = trimmedLine.split(/\s{2,}/);
- }
+        if (name) {
+            const newStudent = {
+                id: `stu_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+                name,
+                rut,
+                grade: state.currentGrade || '1B',
+                attendanceCalendar: {},
+                attendanceObs: { S1: '', S2: '' }
+            };
+            state.students.push(newStudent);
+            state.grades[newStudent.id] = { S1: {}, S2: {} };
+            count++;
+        }
+    });
 
- if (parts.length >= 2) {
- const part0 = parts[0].trim();
- const part1 = parts[1].trim();
- if (rutRegex.test(part1) || part1.includes('-') || !isNaN(part1[0])) {
- name = part0;
- rut = part1;
- } else if (rutRegex.test(part0) || part0.includes('-') || !isNaN(part0[0])) {
- name = part1;
- rut = part0;
- } else {
- name = part0;
- rut = part1;
- }
- } else if (rut === 'S/R') {
- const words = trimmedLine.split(/\s+/);
- if (words.length > 1) {
- const lastWord = words[words.length - 1];
- if (rutRegex.test(lastWord) || lastWord.includes('-') || !isNaN(lastWord[0])) {
- rut = lastWord;
- words.pop();
- name = words.join(' ');
- }
- }
- }
-
- name = name.trim();
- rut = rut.trim();
-
- if (name) {
- const studentId = 'student_' + Date.now() + Math.random().toString(36).substring(2, 6);
- state.students.push({
- id: studentId,
- name: name,
- rut: rut,
- grade: state.currentGrade,
- attendance: { total: 45, attended: 45 },
- attendanceCalendar: {},
- attendanceObs: { S1: '', S2: '' }
- });
-
- state.grades[studentId] = { S1: {}, S2: {} };
- SUBJECTS.forEach(sub => {
- state.grades[studentId].S1[sub.id] = Array(10).fill(null);
- state.grades[studentId].S2[sub.id] = Array(10).fill(null);
- });
- addedCount++;
- }
- });
-
- document.getElementById('bulk-names').value = '';
-
- if (addedCount > 0) {
- syncState();
- renderAll();
- showToast(`Se cargaron con éxito ${addedCount} alumnos.`, 'success');
- } else {
- historyStack.pop();
- updateUndoButtonUI();
- showToast('No se encontraron registros válidos para ingresar.', 'error');
- }
+    textarea.value = '';
+    syncState();
+    renderAll();
+    showToast(`${count} estudiantes cargados en el curso.`, 'success');
 }
 
-function removeStudent(studentId) {
- pushHistorySnapshot();
- state.students = state.students.filter(s => s.id !== studentId);
- delete state.grades[studentId];
- syncState();
- renderAll();
- showToast('Estudiante eliminado (puedes usar "Deshacer" si fue un error).', 'info');
-}
+function importFromExcelFile(event) {
+    const file = event.target.files?.[0];
+    if (!file || typeof XLSX === 'undefined') return;
 
-function removeStudentsFromCurrentGrade() {
- const currentObj = GRADES.find(g => g.id === state.currentGrade);
- if (confirm(`¿Está seguro de eliminar a todos los alumnos del curso "${currentObj.name}"?`)) {
- pushHistorySnapshot();
- state.students.forEach(s => {
- if (s.grade === state.currentGrade) {
- delete state.grades[s.id];
- }
- });
- state.students = state.students.filter(s => s.grade !== state.currentGrade);
- syncState();
- renderAll();
- showToast(`Se ha vaciado la lista del curso ${currentObj.name}.`, 'info');
- }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+
+            pushHistorySnapshot();
+            let count = 0;
+
+            rows.forEach((row, idx) => {
+                if (!row || !row[0]) return;
+                const name = String(row[0]).trim();
+                const rut = row[1] ? String(row[1]).trim() : '';
+
+                if (idx === 0 && name.toLowerCase().includes('nombre')) return;
+
+                const newStudent = {
+                    id: `stu_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+                    name,
+                    rut,
+                    grade: state.currentGrade || '1B',
+                    attendanceCalendar: {},
+                    attendanceObs: { S1: '', S2: '' }
+                };
+                state.students.push(newStudent);
+                state.grades[newStudent.id] = { S1: {}, S2: {} };
+                count++;
+            });
+
+            syncState();
+            renderAll();
+            showToast(`${count} estudiantes importados desde Excel.`, 'success');
+        } catch (err) {
+            showToast('No se pudo leer el archivo Excel.', 'error');
+        }
+    };
+    reader.readAsArrayBuffer(file);
+    event.target.value = '';
 }
 
 function renderStudentsList() {
- const container = document.getElementById('students-list-body');
- if (!container) return;
- const filtered = getFilteredStudents();
+    const tbody = document.getElementById('students-list-body');
+    const badge = document.getElementById('student-count-badge');
+    if (!tbody) return;
 
- if (filtered.length === 0) {
- container.innerHTML = `
- <tr>
- <td colspan="4" class="px-4 py-8 text-center text-gray-400">No hay alumnos registrados en este curso.</td>
- </tr>
- `;
- return;
- }
+    const filtered = getFilteredStudents();
+    if (badge) badge.textContent = filtered.length;
 
- container.innerHTML = filtered.map((student, index) => `
- <tr class="hover:bg-gray-50 transition">
- <td class="px-4 py-3 text-center font-bold text-gray-400">${index + 1}</td>
- <td class="px-4 py-3 font-semibold text-gray-800">${escapeHtml(student.name)}</td>
- <td class="px-4 py-3 text-gray-600 font-mono">${escapeHtml(student.rut)}</td>
- <td class="px-4 py-3 text-center flex items-center justify-center gap-1">
- <button onclick="openEditStudentModal('${student.id}')" class="text-blue-600 hover:text-blue-900 transition p-1.5 hover:bg-blue-50 rounded" title="Modificar Nombre, RUT o Curso">
- <i data-lucide="pencil" class="w-4 h-4"></i>
- </button>
- <button onclick="removeStudent('${student.id}')" class="text-red-600 hover:text-red-900 transition p-1.5 hover:bg-red-50 rounded" title="Eliminar Alumno">
- <i data-lucide="user-minus" class="w-4 h-4"></i>
- </button>
- </td>
- </tr>
- `).join('');
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-gray-400">No hay estudiantes registrados en este curso aún.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map((st, idx) => `
+        <tr class="hover:bg-blue-50/40 transition">
+            <td class="px-4 py-2.5 text-center font-bold text-gray-400 text-xs">${idx + 1}</td>
+            <td class="px-4 py-2.5 font-semibold text-gray-900">${escapeHtml(st.name)}</td>
+            <td class="px-4 py-2.5 text-gray-600 font-mono text-xs">${escapeHtml(st.rut || '-')}</td>
+            <td class="px-4 py-2.5 text-center">
+                <div class="inline-flex items-center gap-1.5">
+                    <button onclick="openEditStudentModal('${st.id}')" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition" title="Editar estudiante">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="deleteStudent('${st.id}')" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition" title="Eliminar estudiante">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function openEditStudentModal(studentId) {
+    const st = state.students.find(s => s.id === studentId);
+    if (!st) return;
+
+    document.getElementById('edit-student-id').value = st.id;
+    document.getElementById('edit-student-name').value = st.name;
+    document.getElementById('edit-student-rut').value = st.rut || '';
+    document.getElementById('edit-student-grade').value = st.grade || state.currentGrade || '1B';
+
+    const modal = document.getElementById('edit-student-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+}
+
+function closeEditStudentModal() {
+    const modal = document.getElementById('edit-student-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function saveEditedStudent(event) {
+    event.preventDefault();
+    const id = document.getElementById('edit-student-id').value;
+    const name = document.getElementById('edit-student-name').value.trim();
+    const rut = document.getElementById('edit-student-rut').value.trim();
+    const grade = document.getElementById('edit-student-grade').value;
+
+    const st = state.students.find(s => s.id === id);
+    if (!st || !name) return;
+
+    pushHistorySnapshot();
+    st.name = name;
+    st.rut = rut;
+    st.grade = grade;
+
+    closeEditStudentModal();
+    syncState();
+    renderAll();
+    showToast('Datos del estudiante actualizados.', 'success');
+}
+
+function deleteStudent(studentId) {
+    if (!confirm('¿Eliminar a este estudiante y todas sus calificaciones?')) return;
+    pushHistorySnapshot();
+    state.students = state.students.filter(s => s.id !== studentId);
+    delete state.grades[studentId];
+    syncState();
+    renderAll();
+    showToast('Estudiante eliminado.', 'info');
+}
+
+function removeStudentsFromCurrentGrade() {
+    const grade = state.currentGrade || '1B';
+    const filtered = getFilteredStudents();
+    if (filtered.length === 0) return;
+    if (!confirm(`¿Vaciar toda la lista de estudiantes de ${GRADE_LABELS[grade]}?`)) return;
+
+    pushHistorySnapshot();
+    const idsToRemove = new Set(filtered.map(s => s.id));
+    state.students = state.students.filter(s => !idsToRemove.has(s.id));
+    idsToRemove.forEach(id => delete state.grades[id]);
+
+    syncState();
+    renderAll();
+    showToast('Lista del curso vaciada.', 'info');
 }
