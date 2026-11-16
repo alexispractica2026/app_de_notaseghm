@@ -41,14 +41,6 @@ function selectGrade(gradeId) {
  document.getElementById('current-course-display').innerText = currentObj.name;
  document.querySelectorAll('.current-grade-text').forEach(el => el.innerText = currentObj.name);
 
- const firstStudent = getFilteredStudents()[0];
- const classInput = document.getElementById('global-total-classes');
- if (firstStudent && firstStudent.attendance && classInput) {
- classInput.value = firstStudent.attendance.total;
- } else if (classInput) {
- classInput.value = 45;
- }
-
  renderAll();
 }
 
@@ -135,15 +127,25 @@ function loadDemoData() {
  state.students = [];
  state.grades = {};
  const globalClasses = 45;
+ const marchDays = getSchoolDaysForMonth('2026-03');
 
  namesPool.forEach((item, idx) => {
  const sId = 'student_demo_' + idx;
+ const demoCal = {};
+ marchDays.forEach((d, dIdx) => {
+ if (dIdx < 12) {
+ demoCal[d.iso] = (idx === 1 && dIdx === 4) ? 'J' : ((idx === 2 && dIdx % 3 === 0) ? 'A' : 'P');
+ }
+ });
+
  state.students.push({
  id: sId,
  name: item.name,
  rut: item.rut,
  grade: item.grade,
- attendance: { total: globalClasses, attended: globalClasses - Math.floor(Math.random() * 8) }
+ attendance: { total: globalClasses, attended: globalClasses - Math.floor(Math.random() * 8) },
+ attendanceCalendar: demoCal,
+ attendanceObs: { S1: idx === 1 ? 'Licencia médica presentada en inspectoría' : '', S2: '' }
  });
 
  state.grades[sId] = { S1: {}, S2: {} };
