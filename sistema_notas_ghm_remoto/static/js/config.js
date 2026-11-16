@@ -1,15 +1,16 @@
 const SUBJECTS = [
     { id: 'lenguaje', name: 'Lenguaje y Comunicación', type: 'numeric' },
     { id: 'matematica', name: 'Matemática', type: 'numeric' },
-    { id: 'historia', name: 'Historia, Geografía y Cs. Sociales', type: 'numeric' },
     { id: 'ciencias', name: 'Ciencias Naturales', type: 'numeric' },
-    { id: 'ingles', name: 'Inglés', type: 'numeric' },
+    { id: 'historia', name: 'Historia, Geografía y Cs. Sociales', type: 'numeric' },
+    { id: 'ingles', name: 'Idioma Extranjero: Inglés', type: 'numeric' },
+    { id: 'mapuzugun', name: 'Lengua Indígena (Mapuzugun)', type: 'numeric' },
     { id: 'artes', name: 'Artes Visuales', type: 'numeric' },
-    { id: 'musica', name: 'Música', type: 'numeric' },
     { id: 'edfisica', name: 'Educación Física y Salud', type: 'numeric' },
     { id: 'tecnologia', name: 'Tecnología', type: 'numeric' },
-    { id: 'religion', name: 'Religión', type: 'concept' },
-    { id: 'orientacion', name: 'Orientación', type: 'concept' }
+    { id: 'musica', name: 'Música', type: 'numeric' },
+    { id: 'orientacion', name: 'Orientación', type: 'concept' },
+    { id: 'religion', name: 'Religión', type: 'concept' }
 ];
 
 const GRADE_LABELS = {
