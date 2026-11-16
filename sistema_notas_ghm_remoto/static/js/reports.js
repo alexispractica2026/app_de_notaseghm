@@ -97,14 +97,15 @@ function buildStudentReportHTML(student) {
  const courseName = courseObj ? courseObj.name : 'Educación Básica';
  const courseUpper = getCourseOfficialLabel(student.grade);
  const period = state.currentSemester || 'S1';
+ const year = state.schoolYear || 2026;
 
  const periodoLabel = period === 'ANUAL'
- ? 'Calificación Anual'
- : (period === 'S2' ? '2° Semestre 2026' : '1° Semestre 2026');
+ ? `Calificación Anual ${year}`
+ : (period === 'S2' ? `2° Semestre ${year}` : `1° Semestre ${year}`);
 
  const certTitle = period === 'ANUAL'
- ? 'CERTIFICADO ANUAL DE CALIFICACIONES'
- : 'CERTIFICADO DE CALIFICACIONES';
+ ? `CERTIFICADO ANUAL DE CALIFICACIONES ${year}`
+ : `CERTIFICADO DE CALIFICACIONES ${year}`;
 
  const teacherName = getTeacherFullName();
 
@@ -362,7 +363,8 @@ function printCourseActa() {
  const courseObj = GRADES.find(g => g.id === state.currentGrade);
  const courseName = courseObj ? courseObj.name : 'Educación Básica';
  const period = state.currentSemester || 'S1';
- const semLabel = period === 'ANUAL' ? 'Calificación Anual 2026' : (period === 'S2' ? '2° Semestre 2026' : '1° Semestre 2026');
+ const year = state.schoolYear || 2026;
+ const semLabel = period === 'ANUAL' ? `Calificación Anual ${year}` : (period === 'S2' ? `2° Semestre ${year}` : `1° Semestre ${year}`);
 
  const subHeadersHtml = SUBJECTS.map(subj => `
  <th class="border border-gray-400 text-center px-1 py-1 text-[8px] font-bold w-12 bg-gray-100 truncate" title="${subj.name}">${subj.name}</th>
@@ -484,7 +486,8 @@ function exportToExcel() {
 
  const currentObj = GRADES.find(g => g.id === state.currentGrade);
  const period = state.currentSemester || 'S1';
- const semTag = period === 'ANUAL' ? 'Anual' : (period === 'S2' ? '2do_Semestre' : '1er_Semestre');
+ const year = state.schoolYear || 2026;
+ const semTag = period === 'ANUAL' ? `Anual_${year}` : (period === 'S2' ? `2do_Semestre_${year}` : `1er_Semestre_${year}`);
 
  let csvContent = "\uFEFF";
  const headers = ["N°", "Nombre de Alumno", "RUT"];
@@ -544,14 +547,14 @@ function exportToExcel() {
  document.body.appendChild(link);
  link.click();
  document.body.removeChild(link);
- showToast(`Planilla de ${currentObj.name} exportada con éxito.`, 'success');
+ showToast(`Planilla de ${currentObj.name} (${year}) exportada con éxito.`, 'success');
 }
 
 function downloadBackup() {
  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state));
  const dlAnchorElem = document.createElement('a');
  dlAnchorElem.setAttribute("href", dataStr);
- dlAnchorElem.setAttribute("download", "respaldo_multigrado_sistema_notas.json");
+ dlAnchorElem.setAttribute("download", `respaldo_multigrado_sistema_notas_${state.schoolYear || 2026}.json`);
  dlAnchorElem.click();
  showToast('Copia de respaldo total descargada correctamente.', 'success');
 }
