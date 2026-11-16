@@ -24,6 +24,17 @@ const GRADE_LABELS = {
     '8B': '8° Año Básico'
 };
 
+const NEXT_GRADE_MAP = {
+    '1B': '2B',
+    '2B': '3B',
+    '3B': '4B',
+    '4B': '5B',
+    '5B': '6B',
+    '6B': '7B',
+    '7B': '8B',
+    '8B': null
+};
+
 const CONCEPT_VALUES = { 'MB': 6.5, 'B': 5.5, 'S': 4.5, 'I': 3.0 };
 
 function getConceptFromValue(val) {
@@ -39,6 +50,7 @@ let state = {
     currentSubject: 'lenguaje',
     currentSemester: 'S1',
     currentAttendanceMonth: '2026-03',
+    yearsData: {},
     headTeachers: {},
     students: [],
     grades: {}
@@ -46,12 +58,36 @@ let state = {
 
 let historyStack = [];
 
+function saveActiveYearToBucket() {
+    const y = String(state.schoolYear || 2026);
+    if (!state.yearsData) state.yearsData = {};
+    state.yearsData[y] = {
+        students: state.students || [],
+        grades: state.grades || {},
+        headTeachers: state.headTeachers || {}
+    };
+}
+
+function loadYearFromBucket(year) {
+    const y = String(year);
+    if (!state.yearsData) state.yearsData = {};
+    if (!state.yearsData[y]) {
+        state.yearsData[y] = {
+            students: [],
+            grades: {},
+            headTeachers: {}
+        };
+    }
+    state.students = state.yearsData[y].students;
+    state.grades = state.yearsData[y].grades;
+    state.headTeachers = state.yearsData[y].headTeachers;
+}
+
 function pushHistorySnapshot() {
+    saveActiveYearToBucket();
     historyStack.push(JSON.stringify({
-        students: state.students,
-        grades: state.grades,
-        headTeachers: state.headTeachers,
-        schoolYear: state.schoolYear
+        schoolYear: state.schoolYear,
+        yearsData: state.yearsData
     }));
     if (historyStack.length > 30) historyStack.shift();
     updateUndoButton();
@@ -75,10 +111,9 @@ function updateUndoButton() {
 function undoLastChange() {
     if (historyStack.length === 0) return;
     const prev = JSON.parse(historyStack.pop());
-    state.students = prev.students || [];
-    state.grades = prev.grades || {};
-    state.headTeachers = prev.headTeachers || {};
     if (prev.schoolYear) state.schoolYear = prev.schoolYear;
+    state.yearsData = prev.yearsData || {};
+    loadYearFromBucket(state.schoolYear);
     updateUndoButton();
     syncState();
     renderAll();
@@ -123,5 +158,5 @@ function showToast(message, type = 'success') {
     window.__toastTimer = setTimeout(() => {
         toast.classList.add('translate-y-2', 'opacity-0');
         setTimeout(() => toast.classList.add('hidden'), 300);
-    }, 3000);
+    }, 3500);
 }
