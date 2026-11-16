@@ -60,14 +60,16 @@ function buildStudentReportHTML(student) {
  const generalAvg = numericSubjectsCount > 0 ? (totalGeneral / numericSubjectsCount) : 0;
  const generalAvgFormated = generalAvg > 0 ? (Math.round(generalAvg * 10) / 10).toFixed(1) : 'S/P';
 
- const totalLectivos = student.attendance?.total || 45;
- const diasAsistidos = student.attendance?.attended !== undefined ? student.attendance.attended : totalLectivos;
- const asistPct = Math.round((diasAsistidos / totalLectivos) * 100);
+ const attStats = getStudentAttendanceStats(student, sem);
+ const totalLectivos = attStats.total;
+ const diasAsistidos = attStats.attended;
+ const asistPct = attStats.pct;
+ const obsAsistencia = student.attendanceObs?.[sem] || '';
 
  let situation = "APROBADO";
  let situationClass = "text-emerald-700 bg-emerald-100 border-emerald-500";
 
- if (asistPct < 85) {
+ if (asistPct < 85 && totalLectivos > 0) {
  situation = "REPROBADO POR ASISTENCIA";
  situationClass = "text-red-700 bg-red-100 border-red-500";
  } else if (generalAvg < 4.0 && generalAvg > 0) {
@@ -132,8 +134,8 @@ function buildStudentReportHTML(student) {
  <span class="text-base font-extrabold ${parseFloat(generalAvgFormated) < 4.0 ? 'text-red-600' : 'text-blue-800'} mt-0.5 block">${generalAvgFormated}</span>
  </div>
  <div class="border border-gray-300 p-2 rounded text-center">
- <span class="text-[8px] uppercase font-bold text-gray-500 block">Asistencia Anual</span>
- <span class="text-base font-extrabold ${asistPct < 85 ? 'text-red-600' : 'text-emerald-700'} mt-0.5 block">${asistPct}% <span class="text-[8px] font-normal text-gray-400">(${diasAsistidos}/${totalLectivos} d.)</span></span>
+ <span class="text-[8px] uppercase font-bold text-gray-500 block">Asistencia Semestral</span>
+ <span class="text-base font-extrabold ${asistPct < 85 && totalLectivos > 0 ? 'text-red-600' : 'text-emerald-700'} mt-0.5 block">${asistPct}% <span class="text-[8px] font-normal text-gray-400">(${diasAsistidos}/${totalLectivos} d.${attStats.justified > 0 ? ', ' + attStats.justified + ' just.' : ''})</span></span>
  </div>
  <div class="border-2 p-2 rounded text-center flex flex-col justify-center items-center ${situationClass}">
  <span class="text-[8px] uppercase font-extrabold block tracking-wider opacity-75">Situación</span>
@@ -142,9 +144,8 @@ function buildStudentReportHTML(student) {
  </div>
 
  <div class="border border-gray-300 p-2.5 rounded mb-4 text-[10px]">
- <p class="text-[8px] font-bold uppercase text-gray-400 mb-1">Observaciones del Profesor Jefe:</p>
- <div class="h-8 border-b border-dashed border-gray-300"></div>
- <div class="h-8 border-b border-dashed border-gray-300"></div>
+ <p class="text-[8px] font-bold uppercase text-gray-400 mb-1">Observaciones / Justificativos del Profesor Jefe:</p>
+ ${obsAsistencia ? `<p class="text-[10px] text-gray-800 font-medium py-1">${escapeHtml(obsAsistencia)}</p>` : `<div class="h-8 border-b border-dashed border-gray-300"></div><div class="h-8 border-b border-dashed border-gray-300"></div>`}
  </div>
 
  <div class="grid grid-cols-2 gap-4 text-center text-[9px] font-bold text-gray-500 mt-8">
@@ -252,13 +253,12 @@ function printCourseActa() {
  const generalAvg = numericSubjectsCount > 0 ? (totalGeneral / numericSubjectsCount) : 0;
  const generalAvgFormated = generalAvg > 0 ? (Math.round(generalAvg * 10) / 10).toFixed(1) : '-';
 
- const totalLectivos = student.attendance?.total || 45;
- const diasAsistidos = student.attendance?.attended !== undefined ? student.attendance.attended : totalLectivos;
- const asistPct = Math.round((diasAsistidos / totalLectivos) * 100);
+ const attStats = getStudentAttendanceStats(student, sem);
+ const asistPct = attStats.pct;
 
  let situation = "APROBADO";
  let situationColor = "text-emerald-700 font-bold";
- if (asistPct < 85 || (generalAvg < 4.0 && generalAvg > 0) || reprobatedCount >= 3) {
+ if ((asistPct < 85 && attStats.total > 0) || (generalAvg < 4.0 && generalAvg > 0) || reprobatedCount >= 3) {
  situation = "REPROBADO";
  situationColor = "text-red-600 font-black";
  } else if (numericSubjectsCount === 0) {
@@ -273,7 +273,7 @@ function printCourseActa() {
  <td class="border border-gray-400 px-1 py-1.5 text-[8px] text-gray-500 text-center font-mono">${escapeHtml(student.rut)}</td>
  ${cellsHtml}
  <td class="border border-gray-400 text-center font-black text-[10px] bg-blue-50 text-blue-900">${generalAvgFormated}</td>
- <td class="border border-gray-400 text-center font-bold text-[9px] ${asistPct < 85 ? 'text-red-600 bg-red-50' : 'text-emerald-700'}">${asistPct}%</td>
+ <td class="border border-gray-400 text-center font-bold text-[9px] ${asistPct < 85 && attStats.total > 0 ? 'text-red-600 bg-red-50' : 'text-emerald-700'}">${asistPct}%</td>
  <td class="border border-gray-400 text-center text-[8px] ${situationColor} uppercase font-extrabold px-1">${situation}</td>
  </tr>
  `;
@@ -345,7 +345,7 @@ function exportToExcel() {
  let csvContent = "\uFEFF";
  const headers = ["N°", "Nombre de Alumno", "RUT"];
  SUBJECTS.forEach(sub => headers.push(`Promedio ${sub.name}`));
- headers.push("Clases Totales", "Clases Asistidas", "% Asistencia", "Situación Final");
+ headers.push("Clases Totales", "Clases Asistidas", "Justificados", "% Asistencia", "Justificativos / Obs.", "Situación Final");
  csvContent += headers.join(";") + "\n";
 
  filtered.forEach((student, index) => {
@@ -372,17 +372,19 @@ function exportToExcel() {
  }
  });
 
- const total = student.attendance?.total || 45;
- const attended = student.attendance?.attended !== undefined ? student.attendance.attended : total;
- const pct = Math.round((attended / total) * 100);
+ const attStats = getStudentAttendanceStats(student, sem);
+ const total = attStats.total;
+ const attended = attStats.attended;
+ const pct = attStats.pct;
+ const obs = (student.attendanceObs?.[sem] || '').replace(/"/g, "'");
  const generalAvg = numericSubjectsCount > 0 ? (totalGeneral / numericSubjectsCount) : 0;
 
  let situation = "Aprobado";
- if (pct < 85) situation = "Reprobado por Asistencia";
+ if (pct < 85 && total > 0) situation = "Reprobado por Asistencia";
  else if (generalAvg < 4.0 && generalAvg > 0) situation = "Reprobado por Rendimiento";
  else if (reprobatedCount >= 3) situation = "Reprobado";
 
- row.push(total, attended, `${pct}%`, situation);
+ row.push(total, attended, attStats.justified, `${pct}%`, `"${obs}"`, situation);
  csvContent += row.join(";") + "\n";
  });
 
