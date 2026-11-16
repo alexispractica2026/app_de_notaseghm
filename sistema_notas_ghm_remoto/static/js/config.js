@@ -37,6 +37,7 @@ let state = {
  students: [],
  grades: {},
  headTeachers: {},
+ schoolYear: 2026,
  currentSubject: 'lenguaje',
  currentGrade: '1B',
  currentSemester: 'S1',
