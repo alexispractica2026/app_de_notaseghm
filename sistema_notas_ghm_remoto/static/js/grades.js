@@ -1,5 +1,10 @@
 function changeSemester(sem) {
  state.currentSemester = sem || 'S1';
+ if (state.currentSemester === 'S2' && (!state.currentAttendanceMonth || state.currentAttendanceMonth < '2026-08')) {
+ state.currentAttendanceMonth = '2026-08';
+ } else if (state.currentSemester === 'S1' && state.currentAttendanceMonth >= '2026-08') {
+ state.currentAttendanceMonth = '2026-03';
+ }
  syncState();
  renderAll();
 }
@@ -36,10 +41,11 @@ function getStudentSubjectAverage(studentId, subjectId, semester = state.current
 }
 
 function renderGradeMatrix() {
- const semSelector = document.getElementById('semester-selector');
- if (semSelector) {
- semSelector.value = state.currentSemester || 'S1';
- }
+ const sem = state.currentSemester || 'S1';
+ ['semester-selector', 'attendance-semester-selector', 'report-semester-selector'].forEach(id => {
+ const el = document.getElementById(id);
+ if (el) el.value = sem;
+ });
 
  const subjectSelector = document.getElementById('subject-selector');
  if (!subjectSelector) return;
@@ -47,7 +53,7 @@ function renderGradeMatrix() {
 
  const subjObj = SUBJECTS.find(s => s.id === state.currentSubject);
  const isConcept = subjObj && subjObj.type === 'concept';
- const semLabel = state.currentSemester === 'S2' ? '2° Semestre' : '1° Semestre';
+ const semLabel = sem === 'S2' ? '2° Semestre' : '1° Semestre';
 
  const tipEl = document.getElementById('subject-entry-tip');
  if (tipEl) {
@@ -70,8 +76,6 @@ function renderGradeMatrix() {
  `;
  return;
  }
-
- const sem = state.currentSemester || 'S1';
 
  container.innerHTML = filtered.map((student, sIdx) => {
  ensureStudentGrades(student.id, sem);
