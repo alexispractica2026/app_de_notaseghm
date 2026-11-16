@@ -42,6 +42,27 @@ function updateCourseHeadTeacher(nameText) {
  showToast('Profesor(a) Jefe actualizado.', 'success');
 }
 
+function changeSchoolYear(newYearVal) {
+ const parsed = parseInt(newYearVal, 10);
+ if (isNaN(parsed) || parsed < 2000 || parsed > 2099) {
+ showToast('Ingresa un año válido (ej. 2026).', 'error');
+ renderAll();
+ return;
+ }
+ state.schoolYear = parsed;
+ if (state.currentAttendanceMonth) {
+ const parts = state.currentAttendanceMonth.split('-');
+ if (parts.length === 2) {
+ state.currentAttendanceMonth = `${parsed}-${parts[1]}`;
+ }
+ } else {
+ state.currentAttendanceMonth = `${parsed}-03`;
+ }
+ syncState();
+ renderAll();
+ showToast(`Año escolar actualizado a ${parsed}.`, 'success');
+}
+
 function initializeSubjectsDropdown() {
  const optionsHtml = SUBJECTS.map(subj =>
  `<option value="${subj.id}" ${subj.id === state.currentSubject ? 'selected' : ''}>${subj.name}</option>`
@@ -54,6 +75,14 @@ function initializeSubjectsDropdown() {
 }
 
 function renderAll() {
+ const year = state.schoolYear || 2026;
+ document.querySelectorAll('.current-school-year-text').forEach(el => el.innerText = year);
+
+ ['global-year-selector', 'report-year-selector'].forEach(id => {
+ const el = document.getElementById(id);
+ if (el) el.value = year;
+ });
+
  const currentObj = GRADES.find(g => g.id === state.currentGrade);
  if (currentObj) {
  document.querySelectorAll('.current-grade-text').forEach(el => el.innerText = currentObj.name);
@@ -137,6 +166,7 @@ function switchTab(tabId) {
 
 function loadDemoData() {
  pushHistorySnapshot();
+ const year = state.schoolYear || 2026;
  const namesPool = [
  { name: "Claudio Almonacid Vargas", rut: "22.104.384-K", grade: "1B" },
  { name: "María José Barrientos Soto", rut: "21.932.405-3", grade: "1B" },
@@ -152,7 +182,7 @@ function loadDemoData() {
  state.students = [];
  state.grades = {};
  const globalClasses = 45;
- const marchDays = getSchoolDaysForMonth('2026-03');
+ const marchDays = getSchoolDaysForMonth(`${year}-03`);
 
  namesPool.forEach((item, idx) => {
  const sId = 'student_demo_' + idx;
