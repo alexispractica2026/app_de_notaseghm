@@ -5,15 +5,15 @@ from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
 from werkzeug.security import generate_password_hash, check_password_hash
 
-# Soporte opcional para PostgreSQL en la nube (Supabase / Neon / Render)
+# Soporte para PostgreSQL en la nube (Supabase / Neon / Render) con psycopg3
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 if DATABASE_URL.startswith('postgres://'):
     DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
 
 USE_POSTGRES = bool(DATABASE_URL)
 if USE_POSTGRES:
-    import psycopg2
-    from psycopg2.extras import RealDictCursor
+    import psycopg
+    from psycopg.rows import dict_row
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
@@ -30,7 +30,7 @@ def get_db():
     db = getattr(g, '_database', None)
     if db is None:
         if USE_POSTGRES:
-            db = g._database = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+            db = g._database = psycopg.connect(DATABASE_URL, row_factory=dict_row)
         else:
             db = g._database = sqlite3.connect(SQLITE_PATH)
             db.row_factory = sqlite3.Row
