@@ -1,5 +1,4 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    // Rescata cualquier pestaña que haya quedado anidada dentro de tab-content-alumnos
     const workspaceSection = document.querySelector('main section');
     if (workspaceSection) {
         ['tab-content-alumnos', 'tab-content-calificaciones', 'tab-content-asistencia', 'tab-content-informes', 'tab-content-exportar'].forEach(id => {
@@ -9,6 +8,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
+
     populateSubjectSelectors();
     await fetchInitialState();
     renderAll();
@@ -95,6 +95,40 @@ function updateCourseHeadTeacher(teacherName) {
     showToast('Profesor(a) Jefe actualizado.', 'success');
 }
 
+function promoteStudentsFromPreviousYear(prevYear, targetYear) {
+    const prevBucket = state.yearsData?.[String(prevYear)];
+    if (!prevBucket || !Array.isArray(prevBucket.students) || prevBucket.students.length === 0) {
+        return 0;
+    }
+
+    const newStudents = [];
+    const newGrades = {};
+
+    prevBucket.students.forEach((st, idx) => {
+        const nextGrade = NEXT_GRADE_MAP[st.grade];
+        if (!nextGrade) return;
+
+        const newId = `stu_${targetYear}_${idx}_${Date.now()}`;
+        newStudents.push({
+            id: newId,
+            name: st.name,
+            rut: st.rut || '',
+            grade: nextGrade,
+            attendanceCalendar: {},
+            attendanceObs: { S1: '', S2: '' }
+        });
+        newGrades[newId] = { S1: {}, S2: {} };
+    });
+
+    state.yearsData[String(targetYear)] = {
+        students: newStudents,
+        grades: newGrades,
+        headTeachers: { ...(prevBucket.headTeachers || {}) }
+    };
+
+    return newStudents.length;
+}
+
 function changeSchoolYear(newYear) {
     const parsed = parseInt(newYear, 10);
     if (isNaN(parsed) || parsed < 2000 || parsed > 2099) {
@@ -102,16 +136,39 @@ function changeSchoolYear(newYear) {
         renderAll();
         return;
     }
+
+    saveActiveYearToBucket();
+
+    const prevYear = parsed - 1;
+    const targetBucket = state.yearsData?.[String(parsed)];
+    const prevBucket = state.yearsData?.[String(prevYear)];
+
+    if ((!targetBucket || targetBucket.students.length === 0) && prevBucket && prevBucket.students.length > 0) {
+        const quierePromover = confirm(
+            `El Año Escolar ${parsed} aún no tiene estudiantes.\n\n` +
+            `¿Deseas promover automáticamente a los alumnos de ${prevYear} al curso siguiente (1°→2°, 2°→3°, ..., 7°→8°)?\n` +
+            `• Los alumnos de 8° Básico ${prevYear} egresan.\n` +
+            `• 1° Básico ${parsed} quedará vacío para ingresar alumnos nuevos.`
+        );
+        if (quierePromover) {
+            const promovidos = promoteStudentsFromPreviousYear(prevYear, parsed);
+            showToast(`¡Listo! ${promovidos} alumnos promovidos al año ${parsed}. 1° Básico quedó disponible para alumnos nuevos.`, 'success');
+        }
+    }
+
     state.schoolYear = parsed;
+    loadYearFromBucket(parsed);
+
     if (state.currentAttendanceMonth && state.currentAttendanceMonth.includes('-')) {
         const monthPart = state.currentAttendanceMonth.split('-')[1] || '03';
         state.currentAttendanceMonth = `${parsed}-${monthPart}`;
     } else {
         state.currentAttendanceMonth = `${parsed}-03`;
     }
+
     syncState();
     renderAll();
-    showToast(`Año escolar actualizado a ${parsed}.`, 'info');
+    showToast(`Año escolar activo: ${parsed}.`, 'info');
 }
 
 function renderAll() {
@@ -156,15 +213,16 @@ function renderAll() {
 }
 
 function loadDemoData() {
-    if (!confirm('¿Cargar alumnos y notas de ejemplo en el curso actual?')) return;
+    const year = state.schoolYear || 2026;
+    if (!confirm(`¿Cargar alumnos y notas de ejemplo en el curso actual del año ${year}?`)) return;
     pushHistorySnapshot();
 
     const gradeCode = state.currentGrade || '1B';
     const demoStudents = [
-        { id: `stu_${Date.now()}_1`, name: 'Alarcón Muñoz, Sofía Valentina', rut: '24.512.340-1', grade: gradeCode },
-        { id: `stu_${Date.now()}_2`, name: 'Cárdenas Soto, Benjamín Alonso', rut: '24.689.112-K', grade: gradeCode },
-        { id: `stu_${Date.now()}_3`, name: 'Mancilla Vargas, Emilia Ignacia', rut: '24.703.890-5', grade: gradeCode },
-        { id: `stu_${Date.now()}_4`, name: 'Oyarzún Pérez, Mateo Sebastián', rut: '24.811.004-3', grade: gradeCode }
+        { id: `stu_${year}_${Date.now()}_1`, name: 'Alarcón Muñoz, Sofía Valentina', rut: '24.512.340-1', grade: gradeCode, attendanceCalendar: {}, attendanceObs: { S1: '', S2: '' } },
+        { id: `stu_${year}_${Date.now()}_2`, name: 'Cárdenas Soto, Benjamín Alonso', rut: '24.689.112-K', grade: gradeCode, attendanceCalendar: {}, attendanceObs: { S1: '', S2: '' } },
+        { id: `stu_${year}_${Date.now()}_3`, name: 'Mancilla Vargas, Emilia Ignacia', rut: '24.703.890-5', grade: gradeCode, attendanceCalendar: {}, attendanceObs: { S1: '', S2: '' } },
+        { id: `stu_${year}_${Date.now()}_4`, name: 'Oyarzún Pérez, Mateo Sebastián', rut: '24.811.004-3', grade: gradeCode, attendanceCalendar: {}, attendanceObs: { S1: '', S2: '' } }
     ];
 
     demoStudents.forEach((st) => {
@@ -176,6 +234,7 @@ function loadDemoData() {
                 historia: [6.0, 6.3, null, null, null, null, null, null, null, null],
                 ciencias: [5.7, 6.1, null, null, null, null, null, null, null, null],
                 ingles: [6.4, 6.0, null, null, null, null, null, null, null, null],
+                mapuzugun: [6.5, 6.2, null, null, null, null, null, null, null, null],
                 artes: [6.8, 7.0, null, null, null, null, null, null, null, null],
                 musica: [6.5, 6.7, null, null, null, null, null, null, null, null],
                 edfisica: [6.9, 6.8, null, null, null, null, null, null, null, null],
@@ -189,15 +248,16 @@ function loadDemoData() {
 
     syncState();
     renderAll();
-    showToast('Datos de ejemplo cargados correctamente.', 'success');
+    showToast(`Datos de ejemplo cargados en el año ${year}.`, 'success');
 }
 
 function clearSystemData() {
-    if (!confirm('⚠️ ¿Estás seguro de borrar TODOS los estudiantes, notas y asistencia de tu cuenta?')) return;
+    const year = state.schoolYear || 2026;
+    if (!confirm(`⚠️ ¿Estás seguro de borrar TODOS los estudiantes, notas y asistencia del año ${year}?`)) return;
     pushHistorySnapshot();
     state.students = [];
     state.grades = {};
     syncState();
     renderAll();
-    showToast('Base de datos limpiada.', 'info');
+    showToast(`Datos del año ${year} limpiados.`, 'info');
 }
