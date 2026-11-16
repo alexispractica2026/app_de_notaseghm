@@ -16,47 +16,70 @@ window.addEventListener('keydown', (e) => {
 });
 
 function buildGradeSelector() {
- const container = document.getElementById('grade-selector-container');
- container.innerHTML = GRADES.map(g => `
- <button onclick="selectGrade('${g.id}')" id="grade-btn-${g.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition duration-150 border ${g.id === state.currentGrade ? 'bg-blue-800 text-white border-blue-900 shadow-inner' : 'bg-gray-100 hover:bg-gray-200 text-gray-700 border-gray-300'}">
- ${g.name}
- </button>
- `).join('');
+ const gradeSelect = document.getElementById('global-grade-selector');
+ if (gradeSelect) {
+ gradeSelect.value = state.currentGrade || '1B';
+ }
 }
 
 function selectGrade(gradeId) {
  state.currentGrade = gradeId;
  syncState();
-
- GRADES.forEach(g => {
- const btn = document.getElementById(`grade-btn-${g.id}`);
- if (btn) {
- btn.className = g.id === gradeId
- ? "px-2.5 py-1.5 rounded-lg text-xs font-bold transition duration-150 border bg-blue-800 text-white border-blue-900 shadow-inner"
- : "px-2.5 py-1.5 rounded-lg text-xs font-bold transition duration-150 border bg-gray-100 hover:bg-gray-200 text-gray-700 border-gray-300";
- }
- });
-
- const currentObj = GRADES.find(g => g.id === gradeId);
- document.getElementById('current-course-display').innerText = currentObj.name;
- document.querySelectorAll('.current-grade-text').forEach(el => el.innerText = currentObj.name);
-
  renderAll();
 }
 
+function changeGlobalSubject(subjectId) {
+ state.currentSubject = subjectId || 'lenguaje';
+ syncState();
+ renderAll();
+}
+
+function updateCourseHeadTeacher(nameText) {
+ if (!state.headTeachers) state.headTeachers = {};
+ state.headTeachers[state.currentGrade] = nameText.trim();
+ syncState();
+ generateReport();
+ showToast('Profesor(a) Jefe actualizado.', 'success');
+}
+
 function initializeSubjectsDropdown() {
- const dropdown = document.getElementById('subject-selector');
- dropdown.innerHTML = SUBJECTS.map(subj =>
+ const optionsHtml = SUBJECTS.map(subj =>
  `<option value="${subj.id}" ${subj.id === state.currentSubject ? 'selected' : ''}>${subj.name}</option>`
  ).join('');
+
+ ['global-subject-selector', 'subject-selector'].forEach(id => {
+ const el = document.getElementById(id);
+ if (el) el.innerHTML = optionsHtml;
+ });
 }
 
 function renderAll() {
  const currentObj = GRADES.find(g => g.id === state.currentGrade);
  if (currentObj) {
- document.getElementById('current-course-display').innerText = currentObj.name;
  document.querySelectorAll('.current-grade-text').forEach(el => el.innerText = currentObj.name);
  }
+
+ const gradeSelect = document.getElementById('global-grade-selector');
+ if (gradeSelect) gradeSelect.value = state.currentGrade || '1B';
+
+ ['global-subject-selector', 'subject-selector'].forEach(id => {
+ const el = document.getElementById(id);
+ if (el) el.value = state.currentSubject || 'lenguaje';
+ });
+
+ const headTeacherInput = document.getElementById('global-head-teacher');
+ if (headTeacherInput) {
+ const savedTeacher = state.headTeachers?.[state.currentGrade];
+ if (savedTeacher !== undefined) {
+ headTeacherInput.value = savedTeacher;
+ } else {
+ const defaultBadge = document.getElementById('header-teacher-badge');
+ headTeacherInput.value = defaultBadge ? defaultBadge.innerText.trim() : '';
+ }
+ }
+
+ const periodSelect = document.getElementById('global-period-selector');
+ if (periodSelect) periodSelect.value = state.currentSemester || 'S1';
 
  renderStudentsList();
  renderGradeMatrix();
@@ -64,7 +87,8 @@ function renderAll() {
  updateStudentDropdowns();
  generateReport();
 
- document.getElementById('student-count-badge').innerText = getFilteredStudents().length;
+ const countBadge = document.getElementById('student-count-badge');
+ if (countBadge) countBadge.innerText = getFilteredStudents().length;
  lucide.createIcons();
 }
 
@@ -76,6 +100,7 @@ function showToast(message, type = 'info') {
  const toast = document.getElementById('toast');
  const messageEl = document.getElementById('toast-message');
  const iconEl = document.getElementById('toast-icon');
+ if (!toast || !messageEl || !iconEl) return;
 
  messageEl.innerText = message;
  if (type === 'success') iconEl.innerHTML = '<i data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i>';
@@ -118,10 +143,10 @@ function loadDemoData() {
  { name: "Constanza Delgado Pérez", rut: "22.012.941-2", grade: "1B" },
  { name: "Felipe González Lagos", rut: "21.584.903-8", grade: "2B" },
  { name: "Valentina Henríquez Maldonado", rut: "22.314.502-1", grade: "2B" },
+ { name: "Alvarado Cisternas Ian Vicente", rut: "25.829.963-9", grade: "4B" },
  { name: "Diego Lagos Muñoz", rut: "20.593.184-2", grade: "5B" },
  { name: "Sofía Soto Aguilar", rut: "21.109.385-4", grade: "5B" },
- { name: "Andrés Silva Villanueva", rut: "20.392.482-K", grade: "8B" },
- { name: "Francisca Vera Coronado", rut: "19.837.284-8", grade: "8B" }
+ { name: "Andrés Silva Villanueva", rut: "20.392.482-K", grade: "8B" }
  ];
 
  state.students = [];
@@ -187,5 +212,5 @@ function clearSystemData() {
 function escapeHtml(text) {
  if (!text) return '';
  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
- return text.replace(/[&<>"']/g, m => map[m]);
+ return String(text).replace(/[&<>"']/g, m => map[m]);
 }
