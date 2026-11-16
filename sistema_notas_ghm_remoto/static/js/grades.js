@@ -1,3 +1,12 @@
+function ensureStudentGrades(studentId) {
+    if (!state.grades[studentId]) {
+        state.grades[studentId] = {};
+    }
+    if (!Array.isArray(state.grades[studentId][state.currentSubject])) {
+        state.grades[studentId][state.currentSubject] = Array(10).fill(null);
+    }
+}
+
 function getStudentSubjectAverage(studentId, subjectId) {
     const subj = SUBJECTS.find(s => s.id === subjectId);
     const studentGrades = state.grades[studentId]?.[subjectId] || Array(10).fill(null);
@@ -24,13 +33,16 @@ function renderGradeMatrix() {
     const isConcept = subjObj && subjObj.type === 'concept';
 
     const tipEl = document.getElementById('subject-entry-tip');
-    if (isConcept) {
-        tipEl.innerHTML = `⚠️ <b>Asignatura Conceptual:</b> Ingrese <b>MB</b>, <b>B</b>, <b>S</b> o <b>I</b>. Para borrar una nota equivocada, deja la celda vacía o presiona <b>Suprimir</b>.`;
-    } else {
-        tipEl.innerHTML = `📈 <b>Asignatura Numérica:</b> Ingrese notas de <b>1.0 a 7.0</b>. Para corregir o borrar una nota, sobrescríbela o déjala en blanco.`;
+    if (tipEl) {
+        if (isConcept) {
+            tipEl.innerHTML = `⚠️ <b>Asignatura Conceptual:</b> Ingrese <b>MB</b>, <b>B</b>, <b>S</b> o <b>I</b>. Para borrar una nota equivocada, deja la celda vacía o presiona <b>Suprimir</b>.`;
+        } else {
+            tipEl.innerHTML = `📈 <b>Asignatura Numérica:</b> Ingrese notas de <b>1.0 a 7.0</b>. Para corregir o borrar una nota, sobrescríbela o déjala en blanco.`;
+        }
     }
 
     const container = document.getElementById('grade-matrix-body');
+    if (!container) return;
     const filtered = getFilteredStudents();
 
     if (filtered.length === 0) {
@@ -43,12 +55,13 @@ function renderGradeMatrix() {
     }
 
     container.innerHTML = filtered.map((student, sIdx) => {
-        const studentGrades = state.grades[student.id]?.[state.currentSubject] || Array(10).fill(null);
-        
+        ensureStudentGrades(student.id);
+        const studentGrades = state.grades[student.id][state.currentSubject];
+
         const gradeInputsHtml = Array(10).fill(0).map((_, gIdx) => {
             const rawValue = studentGrades[gIdx];
             const gradeVal = rawValue !== null ? (isConcept ? rawValue : Number(rawValue).toFixed(1)) : '';
-            
+
             let textColor = 'text-gray-700';
             if (rawValue !== null) {
                 const isDeficient = isConcept ? (rawValue === 'I') : (rawValue < 4.0);
@@ -74,7 +87,7 @@ function renderGradeMatrix() {
         const avgVal = getStudentSubjectAverage(student.id, state.currentSubject);
         let averageStr = '-';
         let avgColor = 'text-gray-400';
-        
+
         if (avgVal !== null) {
             averageStr = isConcept ? avgVal : Number(avgVal).toFixed(1);
             const isDeficient = isConcept ? (avgVal === 'I') : (avgVal < 4.0);
@@ -119,11 +132,12 @@ function handleKeyboardNavigation(e, r, c) {
 }
 
 function validateAndSaveGrade(input, studentId, gradeIdx) {
+    ensureStudentGrades(studentId);
     const subjObj = SUBJECTS.find(s => s.id === state.currentSubject);
     const isConcept = subjObj && subjObj.type === 'concept';
     let rawValue = input.value.trim().toUpperCase();
     const prevVal = state.grades[studentId][state.currentSubject][gradeIdx];
-    
+
     if (rawValue === '' || rawValue === '-') {
         if (prevVal === null) {
             input.value = '';
@@ -181,7 +195,6 @@ function validateAndSaveGrade(input, studentId, gradeIdx) {
     updateLiveAverage(studentId);
 }
 
-// Limpiar una columna completa de notas en caso de error masivo
 function clearSubjectColumn(colIdx) {
     const filtered = getFilteredStudents();
     if (filtered.length === 0) return;
