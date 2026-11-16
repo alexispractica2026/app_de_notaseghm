@@ -1,4 +1,14 @@
 document.addEventListener('DOMContentLoaded', async () => {
+    // Rescata cualquier pestaña que haya quedado anidada dentro de tab-content-alumnos
+    const workspaceSection = document.querySelector('main section');
+    if (workspaceSection) {
+        ['tab-content-alumnos', 'tab-content-calificaciones', 'tab-content-asistencia', 'tab-content-informes', 'tab-content-exportar'].forEach(id => {
+            const pane = document.getElementById(id);
+            if (pane && pane.parentElement !== workspaceSection) {
+                workspaceSection.appendChild(pane);
+            }
+        });
+    }
     populateSubjectSelectors();
     await fetchInitialState();
     renderAll();
