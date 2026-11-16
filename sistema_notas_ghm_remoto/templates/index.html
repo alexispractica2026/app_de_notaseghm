@@ -15,7 +15,7 @@
  <header class="bg-blue-900 text-white shadow-md no-print border-b-4 border-yellow-400">
  <div class="container mx-auto px-4 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
  <div class="flex items-center gap-4">
- <img src="{{ url_for('static', filename='img/garcia.png') }}" alt="Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
+ <img src="{{ url_for('static', filename='img/garcia.jpg') }}" alt="Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
  <div>
  <h1 class="text-xl md:text-2xl font-bold tracking-tight">Escuela García Hurtado de Mendoza</h1>
  <p class="text-xs md:text-sm text-yellow-300 font-semibold tracking-wider">OSORNO • CHILE • PANEL MULTIGRADO (1° A 8° BÁSICO)</p>
@@ -47,15 +47,15 @@
  </div>
  </header>
 
- <!-- BARRA DE CONTROL ACADÉMICO (4 COLUMNAS: ASIGNATURA, CURSO, PROFESOR JEFE, PERÍODO) -->
+ <!-- BARRA DE CONTROL ACADÉMICO (5 COLUMNAS: ASIGNATURA, CURSO, PROFESOR JEFE, PERÍODO, AÑO) -->
  <div class="bg-white border-b-2 border-blue-900/20 py-3.5 shadow-sm no-print sticky top-0 z-10">
  <div class="container mx-auto px-4">
- <div class="bg-slate-50 border border-gray-300 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
- <div>
+ <div class="bg-slate-50 border border-gray-300 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+ <div class="lg:col-span-3">
  <label class="block text-[11px] font-bold text-gray-600 mb-1">Asignatura de Ingreso</label>
  <select id="global-subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
  </div>
- <div>
+ <div class="lg:col-span-2">
  <label class="block text-[11px] font-bold text-gray-600 mb-1">Curso</label>
  <select id="global-grade-selector" onchange="selectGrade(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
  <option value="1B">1° Año Básico</option>
@@ -68,17 +68,21 @@
  <option value="8B">8° Año Básico</option>
  </select>
  </div>
- <div>
+ <div class="lg:col-span-3">
  <label class="block text-[11px] font-bold text-gray-600 mb-1">Profesor(a) Jefe</label>
  <input type="text" id="global-head-teacher" onchange="updateCourseHeadTeacher(this.value)" placeholder="Ej: Patricia Almonacid S." class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
  </div>
- <div>
+ <div class="lg:col-span-2">
  <label class="block text-[11px] font-bold text-gray-600 mb-1">Período Escolar</label>
  <select id="global-period-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
  <option value="S1">1° Semestre</option>
  <option value="S2">2° Semestre</option>
  <option value="ANUAL">Calificación Anual</option>
  </select>
+ </div>
+ <div class="lg:col-span-2">
+ <label class="block text-[11px] font-bold text-gray-600 mb-1">Año Escolar</label>
+ <input type="number" id="global-year-selector" min="2000" max="2099" value="2026" onchange="changeSchoolYear(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
  </div>
  </div>
  </div>
@@ -189,7 +193,6 @@
  </div>
  </div>
  </div>
- </div>
 
  <!-- Lista de Alumnos Registrados -->
  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -292,7 +295,7 @@
  </select>
  </div>
  <div class="min-w-[210px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Mes Escolar (2026)</label>
+ <label class="block text-xs font-bold text-gray-600 mb-1">Mes Escolar (<span class="current-school-year-text">2026</span>)</label>
  <select id="attendance-month-selector" onchange="changeAttendanceMonth(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
  </div>
  </div>
@@ -366,7 +369,7 @@
  <h2 class="text-lg font-bold flex items-center gap-2">
  <i data-lucide="files" class="text-yellow-400"></i> Descargas de Curso Completo (PDF)
  </h2>
- <p class="text-blue-100 text-xs mt-1">Genera y exporta en formato PDF los documentos correspondientes a <strong class="current-grade-text">1° Año Básico</strong>.</p>
+ <p class="text-blue-100 text-xs mt-1">Genera y exporta en formato PDF los documentos correspondientes a <strong class="current-grade-text">1° Año Básico</strong> (<span class="current-school-year-text">2026</span>).</p>
  </div>
  <div class="flex flex-wrap gap-2 w-full lg:w-auto">
  <button onclick="printCourseActa()" class="flex-1 lg:flex-none bg-yellow-500 hover:bg-yellow-600 text-gray-950 text-xs font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-1.5 transition shadow-sm">
@@ -387,13 +390,19 @@
  </h2>
  <p class="text-gray-500 text-sm">Selecciona un alumno y período para ver y descargar su certificado ministerial.</p>
  </div>
- <div class="min-w-[180px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Período del Certificado</label>
+ <div class="flex gap-2">
+ <div class="w-28">
+ <label class="block text-xs font-bold text-gray-600 mb-1">Año</label>
+ <input type="number" id="report-year-selector" min="2000" max="2099" value="2026" onchange="changeSchoolYear(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+ </div>
+ <div class="min-w-[175px]">
+ <label class="block text-xs font-bold text-gray-600 mb-1">Período</label>
  <select id="report-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
  <option value="S1">1° Semestre</option>
  <option value="S2">2° Semestre</option>
  <option value="ANUAL">Calificación Anual</option>
  </select>
+ </div>
  </div>
  </div>
 
@@ -433,7 +442,7 @@
  <i data-lucide="file-spreadsheet" class="w-6 h-6"></i>
  </div>
  <h3 class="font-bold text-gray-800 mb-1">Planilla Excel de Notas (.csv)</h3>
- <p class="text-xs text-gray-500">Genera una matriz en formato CSV con punto y coma (;) para <b class="current-grade-text">1° Año Básico</b>.</p>
+ <p class="text-xs text-gray-500">Genera una matriz en formato CSV con punto y coma (;) para <b class="current-grade-text">1° Año Básico</b> (<span class="current-school-year-text">2026</span>).</p>
  </div>
  <button onclick="exportToExcel()" class="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition shadow-sm">
  <i data-lucide="download" class="w-4 h-4"></i> Descargar Planilla de este Curso
@@ -504,7 +513,7 @@
 
  <!-- FOOTER -->
  <footer class="bg-gray-900 text-gray-400 text-center py-6 text-xs mt-auto no-print border-t border-gray-800">
- <p>© 2026 Escuela García Hurtado de Mendoza. Todos los derechos reservados.</p>
+ <p>© <span class="current-school-year-text">2026</span> Escuela García Hurtado de Mendoza. Todos los derechos reservados.</p>
  <p class="mt-1">Desarrollado con Excelencia Pedagógica y Tecnológica • Osorno, Los Lagos, Chile.</p>
  </footer>
 
