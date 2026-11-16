@@ -11,15 +11,15 @@ function addSingleStudent(event) {
  pushHistorySnapshot();
 
  const studentId = 'student_' + Date.now() + Math.random().toString(36).substring(2, 6);
- const classInput = document.getElementById('global-total-classes');
- const globalClasses = (classInput && parseInt(classInput.value)) || 45;
 
  state.students.push({
  id: studentId,
  name: name,
  rut: rut,
  grade: state.currentGrade,
- attendance: { total: globalClasses, attended: globalClasses }
+ attendance: { total: 45, attended: 45 },
+ attendanceCalendar: {},
+ attendanceObs: { S1: '', S2: '' }
  });
 
  state.grades[studentId] = { S1: {}, S2: {} };
@@ -100,8 +100,6 @@ function importFromExcelFile(event) {
  }
 
  pushHistorySnapshot();
- const classInput = document.getElementById('global-total-classes');
- const globalClasses = (classInput && parseInt(classInput.value)) || 45;
  let addedCount = 0;
 
  rows.forEach((row, index) => {
@@ -120,7 +118,9 @@ function importFromExcelFile(event) {
  name: name,
  rut: rut,
  grade: state.currentGrade,
- attendance: { total: globalClasses, attended: globalClasses }
+ attendance: { total: 45, attended: 45 },
+ attendanceCalendar: {},
+ attendanceObs: { S1: '', S2: '' }
  });
 
  state.grades[studentId] = { S1: {}, S2: {} };
@@ -155,8 +155,6 @@ function addBulkStudents() {
  const bulkText = document.getElementById('bulk-names').value;
  const lines = bulkText.split(/\r?\n/);
  let addedCount = 0;
- const classInput = document.getElementById('global-total-classes');
- const globalClasses = (classInput && parseInt(classInput.value)) || 45;
  const rutRegex = /^(\d{1,2}(\.?\d{3}){2}-?[\dkK])|(\d{7,8}-?[\dkK])$/;
 
  pushHistorySnapshot();
@@ -222,7 +220,9 @@ function addBulkStudents() {
  name: name,
  rut: rut,
  grade: state.currentGrade,
- attendance: { total: globalClasses, attended: globalClasses }
+ attendance: { total: 45, attended: 45 },
+ attendanceCalendar: {},
+ attendanceObs: { S1: '', S2: '' }
  });
 
  state.grades[studentId] = { S1: {}, S2: {} };
