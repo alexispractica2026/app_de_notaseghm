@@ -14,7 +14,7 @@ function getStudentSubjectAverage(studentId, subjectId, semesterOverride = null)
     const sem = semesterOverride || ((state.currentSemester === 'S2') ? 'S2' : 'S1');
     const subGrades = state.grades[studentId]?.[sem]?.[subjectId] || [];
     const subj = SUBJECTS.find(s => s.id === subjectId);
-    const valid = subGrades.filter(g => g !== null && g !== '' && !isNaN(Number(g)) || (subj?.type === 'concept' && g !== null && g !== ''));
+    const valid = subGrades.filter(g => (g !== null && g !== '' && !isNaN(Number(g))) || (subj?.type === 'concept' && g !== null && g !== ''));
 
     if (valid.length === 0) return null;
 
