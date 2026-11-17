@@ -95,8 +95,7 @@ function updateCourseHeadTeacher(teacherName) {
     showToast('Profesor(a) Jefe actualizado.', 'success');
 }
 
-function evaluateStudentPromotionStatus(student, prevBucket) {
-    // Evaluamos temporalmente usando los datos del año anterior
+function checkStudentDecreto67InBucket(student, prevBucket) {
     const originalStudents = state.students;
     const originalGrades = state.grades;
     const originalYear = state.schoolYear;
@@ -104,28 +103,18 @@ function evaluateStudentPromotionStatus(student, prevBucket) {
     state.students = prevBucket.students || [];
     state.grades = prevBucket.grades || {};
 
-    let isRepeating = false;
+    let result = { approved: true, reason: '' };
     try {
-        const genAvg = typeof computeGeneralAverageForPeriod === 'function'
-            ? computeGeneralAverageForPeriod(student.id, 'ANUAL')
-            : null;
-        const attStats = typeof getStudentAnnualAttendanceStats === 'function'
-            ? getStudentAnnualAttendanceStats(student)
-            : { pct: 100, totalDays: 0 };
-
-        // Solo reprueba si tiene notas finales registradas bajo 4.0 o asistencia registrada bajo 85%
-        const failedGrades = genAvg !== null && genAvg < 4.0;
-        const failedAttendance = (attStats.totalDays || 0) > 0 && attStats.pct < 85;
-        isRepeating = failedGrades || failedAttendance;
-    } catch (e) {
-        isRepeating = false;
+        if (typeof evaluateDecreto67Status === 'function') {
+            result = evaluateDecreto67Status(student, 'ANUAL');
+        }
     } finally {
         state.students = originalStudents;
         state.grades = originalGrades;
         state.schoolYear = originalYear;
     }
 
-    return isRepeating;
+    return result;
 }
 
 function promoteStudentsFromPreviousYear(prevYear, targetYear) {
@@ -149,22 +138,45 @@ function promoteStudentsFromPreviousYear(prevYear, targetYear) {
         )
     );
 
+    // Evaluamos primero a todos según Decreto 67
+    const evaluations = [];
+    const nonCompliantList = [];
+
+    prevBucket.students.forEach(st => {
+        const key = (st.rut && st.rut.trim())
+            ? `rut:${st.rut.trim().toLowerCase()}`
+            : `name:${st.name.trim().toLowerCase()}`;
+        if (existingKeys.has(key)) return;
+
+        const evalRes = checkStudentDecreto67InBucket(st, prevBucket);
+        evaluations.push({ student: st, key, evalRes });
+        if (!evalRes.approved) {
+            nonCompliantList.push(`• ${st.name} (${GRADE_LABELS[st.grade] || st.grade}): ${evalRes.reason}`);
+        }
+    });
+
+    // Si hay alumnos que no cumplen Decreto 67, preguntar resolución del Consejo de Profesores
+    let promoteNonCompliantByCouncil = false;
+    if (nonCompliantList.length > 0) {
+        const preview = nonCompliantList.slice(0, 8).join('\n') + (nonCompliantList.length > 8 ? `\n... y ${nonCompliantList.length - 8} más.` : '');
+        promoteNonCompliantByCouncil = confirm(
+            `⚠️ REGLAS DE PROMOCIÓN DECRETO 67 (${prevYear}):\n\n` +
+            `Los siguientes ${nonCompliantList.length} estudiante(s) NO cumplen los requisitos mínimos (0 ramos rojos; 1 ramo rojo con prom ≥4.5; 2 ramos rojos con prom ≥5.0; asistencia ≥85%):\n\n` +
+            `${preview}\n\n` +
+            `• Presiona [ACEPTAR] si el Consejo de Profesores aprobó promoverlos excepcionalmente.\n` +
+            `• Presiona [CANCELAR] para que REPITAN en su mismo curso en ${targetYear}.`
+        );
+    }
+
     let promoted = 0;
     let repeated = 0;
     let graduated = 0;
 
-    prevBucket.students.forEach((st, idx) => {
-        const key = (st.rut && st.rut.trim())
-            ? `rut:${st.rut.trim().toLowerCase()}`
-            : `name:${st.name.trim().toLowerCase()}`;
-
-        // Evita duplicar si el alumno ya fue promovido antes
-        if (existingKeys.has(key)) return;
-
-        const isRepeating = evaluateStudentPromotionStatus(st, prevBucket);
+    evaluations.forEach(({ student: st, key, evalRes }, idx) => {
+        const passes = evalRes.approved || promoteNonCompliantByCouncil;
         let destGrade = null;
 
-        if (isRepeating) {
+        if (!passes) {
             destGrade = st.grade;
             repeated++;
         } else {
@@ -208,11 +220,12 @@ function triggerManualPromotion() {
     }
 
     const ok = confirm(
-        `¿Promover alumnos desde ${prevYear} hacia ${targetYear}?\n\n` +
-        `• Aprobados suben al curso siguiente (1°→2°, ..., 7°→8°).\n` +
-        `• Reprobados (nota < 4.0 o asistencia < 85%) repiten en su mismo curso.\n` +
-        `• 8° Básico aprobado egresa.\n` +
-        `• Los alumnos ya existentes en ${targetYear} no se duplicarán.`
+        `¿Promover alumnos desde ${prevYear} hacia ${targetYear} aplicando Decreto 67?\n\n` +
+        `• 0 ramos rojos → Promueve\n` +
+        `• 1 ramo rojo → Promueve solo con prom. general ≥ 4,5\n` +
+        `• 2 ramos rojos → Promueve solo con prom. general ≥ 5,0\n` +
+        `• ≥ 3 ramos rojos o < 85% asistencia → Repitencia / Evaluación Consejo\n` +
+        `• 8° Básico aprobado egresa.`
     );
     if (!ok) return;
 
@@ -224,7 +237,7 @@ function triggerManualPromotion() {
 
     const totalMoved = res.promoted + res.repeated;
     if (totalMoved === 0 && res.graduated === 0) {
-        showToast(`Todos los alumnos de ${prevYear} ya estaban promovidos en ${targetYear}.`, 'info');
+        showToast(`Todos los alumnos de ${prevYear} ya estaban procesados en ${targetYear}.`, 'info');
     } else {
         showToast(`Promoción ${prevYear}→${targetYear}: ${res.promoted} promovidos, ${res.repeated} repitentes, ${res.graduated} egresados.`, 'success');
     }
@@ -252,10 +265,11 @@ function changeSchoolYear(newYear) {
     if (!targetHasStudents && prevHasStudents) {
         const quierePromover = confirm(
             `Estás pasando al Año Escolar ${parsed} (desde ${prevYear}).\n\n` +
-            `¿Deseas promover automáticamente a los ${prevBucket.students.length} alumnos de ${prevYear}?\n` +
-            `• Aprobados avanzan de curso (1°→2°, 2°→3°, ..., 7°→8°).\n` +
-            `• Reprobados (< 4.0 o < 85% asistencia) repiten su curso.\n` +
-            `• 8° Básico aprobado egresa y 1° Básico ${parsed} queda libre para matrícula nueva.`
+            `¿Deseas aplicar la promoción Decreto 67 a los ${prevBucket.students.length} alumnos de ${prevYear}?\n` +
+            `• 0 ramos rojos: promueve.\n` +
+            `• 1 ramo rojo: exige prom. general ≥ 4,5.\n` +
+            `• 2 ramos rojos: exige prom. general ≥ 5,0.\n` +
+            `• Asistencia mínima: 85% (8° Básico aprobado egresa).`
         );
         if (quierePromover) {
             pushHistorySnapshot();
