@@ -242,7 +242,7 @@
             });
             const data = await res.json();
             if (res.ok && data.status === 'ok') {
-                window.location.href = '/';
+                window.location.href = data.redirect || '/';
             } else {
                 showAuthAlert(data.message || 'Error al iniciar sesión.');
             }
