@@ -9,156 +9,178 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
+        @keyframes floatPet {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .pet-float {
+            animation: floatPet 4s ease-in-out infinite;
+        }
     </style>
 </head>
-<body class="min-h-screen bg-gradient-to-br from-blue-950 via-blue-900 to-slate-900 flex items-center justify-center p-4">
+<body class="min-h-screen bg-gradient-to-br from-blue-950 via-blue-900 to-slate-900 flex items-center justify-center p-4 overflow-x-hidden">
 
-    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-blue-800/30">
-        <!-- ENCABEZADO INSTITUCIONAL -->
-        <div class="bg-blue-950 text-white px-6 py-6 text-center border-b-4 border-yellow-400">
-            <img src="{{ url_for('static', filename='img/garcia.png') }}"
-                 alt="Insignia Escuela García Hurtado de Mendoza"
-                 class="w-20 h-24 object-contain bg-white p-1.5 rounded-xl mx-auto mb-3 shadow-md"
+    <!-- CONTENEDOR PRINCIPAL: LEÓN SOSTENIENDO LA TARJETA -->
+    <div class="relative flex flex-col lg:flex-row items-center justify-center max-w-4xl w-full">
+
+        <!-- MASCOTA LEÓN (EGHM-pet.png) -->
+        <div class="relative z-20 pointer-events-none select-none flex-shrink-0
+                    w-44 sm:w-52 -mb-8
+                    lg:w-[340px] lg:mb-0 lg:-mr-24 lg:self-end lg:translate-y-4">
+            <img src="{{ url_for('static', filename='img/EGHM-pet.png') }}"
+                 alt="Mascota Escuela García Hurtado de Mendoza"
+                 class="w-full h-auto object-contain drop-shadow-[0_18px_24px_rgba(0,0,0,0.55)] pet-float"
                  onerror="this.style.display='none'">
-            <h1 class="text-lg font-black uppercase tracking-tight leading-snug">
-                Escuela García Hurtado de Mendoza
-            </h1>
-            <p class="text-xs text-yellow-300 font-semibold mt-0.5">
-                Libro de Clases Digital • RBD: 7337-7 • Osorno
-            </p>
         </div>
 
-        <!-- SELECTOR DE MODO -->
-        <div class="grid grid-cols-3 bg-slate-100 border-b border-slate-200 text-xs font-bold">
-            <button type="button" id="mode-btn-login" onclick="switchAuthMode('login')"
-                    class="py-3 text-blue-900 bg-white border-b-2 border-blue-900 transition">
-                Iniciar Sesión
-            </button>
-            <button type="button" id="mode-btn-register" onclick="switchAuthMode('register')"
-                    class="py-3 text-slate-500 hover:text-slate-800 transition">
-                Crear Cuenta
-            </button>
-            <button type="button" id="mode-btn-reset" onclick="switchAuthMode('reset')"
-                    class="py-3 text-slate-500 hover:text-slate-800 transition">
-                Recuperar Clave
-            </button>
-        </div>
+        <!-- TARJETA DE ACCESO DOCENTE -->
+        <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-blue-800/30 lg:pl-6">
+            <!-- ENCABEZADO INSTITUCIONAL -->
+            <div class="bg-blue-950 text-white px-6 py-6 text-center border-b-4 border-yellow-400 lg:-ml-6">
+                <img src="{{ url_for('static', filename='img/garcia.png') }}"
+                     alt="Insignia Escuela García Hurtado de Mendoza"
+                     class="w-20 h-24 object-contain bg-white p-1.5 rounded-xl mx-auto mb-3 shadow-md"
+                     onerror="this.style.display='none'">
+                <h1 class="text-lg font-black uppercase tracking-tight leading-snug">
+                    Escuela García Hurtado de Mendoza
+                </h1>
+                <p class="text-xs text-yellow-300 font-semibold mt-0.5">
+                    Libro de Clases Digital • RBD: 7337-7 • Osorno
+                </p>
+            </div>
 
-        <div class="p-6">
-            <!-- ALERTA DE MENSAJES -->
-            <div id="auth-alert" class="hidden mb-4 p-3 rounded-lg text-xs font-semibold border"></div>
-
-            <!-- FORMULARIO 1: INICIAR SESIÓN -->
-            <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
-                    <div class="relative">
-                        <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="email" id="login-email" required placeholder="docente@escuela.cl"
-                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                    </div>
-                </div>
-                <div>
-                    <div class="flex items-center justify-between mb-1">
-                        <label class="block text-xs font-bold text-slate-700">Contraseña</label>
-                        <button type="button" onclick="switchAuthMode('reset')" class="text-[11px] font-semibold text-blue-700 hover:underline">
-                            ¿Olvidaste tu contraseña?
-                        </button>
-                    </div>
-                    <div class="relative">
-                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="password" id="login-password" required placeholder="••••••••"
-                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                    </div>
-                </div>
-                <button type="submit"
-                        class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
-                    <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar al Sistema
+            <!-- SELECTOR DE MODO -->
+            <div class="grid grid-cols-3 bg-slate-100 border-b border-slate-200 text-xs font-bold lg:-ml-6">
+                <button type="button" id="mode-btn-login" onclick="switchAuthMode('login')"
+                        class="py-3 text-blue-900 bg-white border-b-2 border-blue-900 transition">
+                    Iniciar Sesión
                 </button>
-            </form>
-
-            <!-- FORMULARIO 2: CREAR CUENTA -->
-            <form id="form-register" onsubmit="handleRegister(event)" class="space-y-4 hidden">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo del Docente</label>
-                    <div class="relative">
-                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="text" id="reg-name" required placeholder="Ej: Patricia Almonacid S."
-                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
-                    <div class="relative">
-                        <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="email" id="reg-email" required placeholder="docente@escuela.cl"
-                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña (mínimo 4 caracteres)</label>
-                    <div class="relative">
-                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                        <input type="password" id="reg-password" required minlength="4" placeholder="••••••••"
-                               class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                    </div>
-                </div>
-                <button type="submit"
-                        class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
-                    <i data-lucide="user-plus" class="w-4 h-4"></i> Registrar Cuenta Docente
+                <button type="button" id="mode-btn-register" onclick="switchAuthMode('register')"
+                        class="py-3 text-slate-500 hover:text-slate-800 transition">
+                    Crear Cuenta
                 </button>
-            </form>
+                <button type="button" id="mode-btn-reset" onclick="switchAuthMode('reset')"
+                        class="py-3 text-slate-500 hover:text-slate-800 transition">
+                    Recuperar Clave
+                </button>
+            </div>
 
-            <!-- FORMULARIO 3: RECUPERAR CONTRASEÑA POR CORREO -->
-            <div id="form-reset" class="space-y-4 hidden">
-                <!-- PASO A: PEDIR CÓDIGO -->
-                <form id="reset-step-1" onsubmit="handleSendResetCode(event)" class="space-y-4">
-                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-[11px] text-blue-900 leading-relaxed">
-                        Ingresa el correo con el que te registraste y te enviaremos un <strong>código de verificación de 6 dígitos</strong>.
-                    </div>
+            <div class="p-6 lg:pl-8">
+                <!-- ALERTA DE MENSAJES -->
+                <div id="auth-alert" class="hidden mb-4 p-3 rounded-lg text-xs font-semibold border"></div>
+
+                <!-- FORMULARIO 1: INICIAR SESIÓN -->
+                <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Tu Correo Electrónico Registrado</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
                         <div class="relative">
                             <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                            <input type="email" id="reset-email" required placeholder="docente@escuela.cl"
+                            <input type="email" id="login-email" required placeholder="docente@escuela.cl"
                                    class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
                         </div>
                     </div>
-                    <button type="submit" id="btn-send-code"
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-700">Contraseña</label>
+                            <button type="button" onclick="switchAuthMode('reset')" class="text-[11px] font-semibold text-blue-700 hover:underline">
+                                ¿Olvidaste tu contraseña?
+                            </button>
+                        </div>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="password" id="login-password" required placeholder="••••••••"
+                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                        </div>
+                    </div>
+                    <button type="submit"
                             class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
-                        <i data-lucide="send" class="w-4 h-4"></i> Enviar Código al Correo
+                        <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar al Sistema
                     </button>
                 </form>
 
-                <!-- PASO B: INGRESAR CÓDIGO Y NUEVA CONTRASEÑA -->
-                <form id="reset-step-2" onsubmit="handleConfirmReset(event)" class="space-y-4 hidden">
-                    <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-[11px] text-emerald-900 leading-relaxed">
-                        Revisa tu bandeja de entrada (o Spam). Ingresa el código de 6 dígitos que enviamos a <strong id="reset-target-email"></strong>.
-                    </div>
+                <!-- FORMULARIO 2: CREAR CUENTA -->
+                <form id="form-register" onsubmit="handleRegister(event)" class="space-y-4 hidden">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Código de 6 Dígitos</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo del Docente</label>
                         <div class="relative">
-                            <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                            <input type="text" id="reset-code" required maxlength="6" placeholder="123456"
-                                   class="w-full pl-9 pr-3 py-2.5 text-sm font-mono tracking-widest border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                            <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="text" id="reg-name" required placeholder="Ej: Patricia Almonacid S."
+                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
                         </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nueva Contraseña (mín. 4 caracteres)</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
                         <div class="relative">
-                            <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                            <input type="password" id="reset-password" required minlength="4" placeholder="••••••••"
+                            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="email" id="reg-email" required placeholder="docente@escuela.cl"
+                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña (mínimo 4 caracteres)</label>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                            <input type="password" id="reg-password" required minlength="4" placeholder="••••••••"
                                    class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
                         </div>
                     </div>
                     <button type="submit"
                             class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
-                        <i data-lucide="check-circle" class="w-4 h-4"></i> Guardar Nueva Contraseña
-                    </button>
-                    <button type="button" onclick="resetForgotSteps()" class="w-full text-center text-xs text-slate-500 hover:text-blue-700">
-                        ← Cambiar correo o reenviar código
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> Registrar Cuenta Docente
                     </button>
                 </form>
+
+                <!-- FORMULARIO 3: RECUPERAR CONTRASEÑA POR CORREO -->
+                <div id="form-reset" class="space-y-4 hidden">
+                    <!-- PASO A: PEDIR CÓDIGO -->
+                    <form id="reset-step-1" onsubmit="handleSendResetCode(event)" class="space-y-4">
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-[11px] text-blue-900 leading-relaxed">
+                            Ingresa el correo con el que te registraste y te enviaremos un <strong>código de verificación de 6 dígitos</strong>.
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tu Correo Electrónico Registrado</label>
+                            <div class="relative">
+                                <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                                <input type="email" id="reset-email" required placeholder="docente@escuela.cl"
+                                       class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                            </div>
+                        </div>
+                        <button type="submit" id="btn-send-code"
+                                class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                            <i data-lucide="send" class="w-4 h-4"></i> Enviar Código al Correo
+                        </button>
+                    </form>
+
+                    <!-- PASO B: INGRESAR CÓDIGO Y NUEVA CONTRASEÑA -->
+                    <form id="reset-step-2" onsubmit="handleConfirmReset(event)" class="space-y-4 hidden">
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-[11px] text-emerald-900 leading-relaxed">
+                            Revisa tu bandeja de entrada (o Spam). Ingresa el código de 6 dígitos que enviamos a <strong id="reset-target-email"></strong>.
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Código de 6 Dígitos</label>
+                            <div class="relative">
+                                <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                                <input type="text" id="reset-code" required maxlength="6" placeholder="123456"
+                                       class="w-full pl-9 pr-3 py-2.5 text-sm font-mono tracking-widest border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nueva Contraseña (mín. 4 caracteres)</label>
+                            <div class="relative">
+                                <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                                <input type="password" id="reset-password" required minlength="4" placeholder="••••••••"
+                                       class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                            </div>
+                        </div>
+                        <button type="submit"
+                                class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                            <i data-lucide="check-circle" class="w-4 h-4"></i> Guardar Nueva Contraseña
+                        </button>
+                        <button type="button" onclick="resetForgotSteps()" class="w-full text-center text-xs text-slate-500 hover:text-blue-700">
+                            ← Cambiar correo o reenviar código
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
