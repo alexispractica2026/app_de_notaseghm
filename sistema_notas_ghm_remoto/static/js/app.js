@@ -95,38 +95,139 @@ function updateCourseHeadTeacher(teacherName) {
     showToast('Profesor(a) Jefe actualizado.', 'success');
 }
 
+function evaluateStudentPromotionStatus(student, prevBucket) {
+    // Evaluamos temporalmente usando los datos del año anterior
+    const originalStudents = state.students;
+    const originalGrades = state.grades;
+    const originalYear = state.schoolYear;
+
+    state.students = prevBucket.students || [];
+    state.grades = prevBucket.grades || {};
+
+    let isRepeating = false;
+    try {
+        const genAvg = typeof computeGeneralAverageForPeriod === 'function'
+            ? computeGeneralAverageForPeriod(student.id, 'ANUAL')
+            : null;
+        const attStats = typeof getStudentAnnualAttendanceStats === 'function'
+            ? getStudentAnnualAttendanceStats(student)
+            : { pct: 100, totalDays: 0 };
+
+        // Solo reprueba si tiene notas finales registradas bajo 4.0 o asistencia registrada bajo 85%
+        const failedGrades = genAvg !== null && genAvg < 4.0;
+        const failedAttendance = (attStats.totalDays || 0) > 0 && attStats.pct < 85;
+        isRepeating = failedGrades || failedAttendance;
+    } catch (e) {
+        isRepeating = false;
+    } finally {
+        state.students = originalStudents;
+        state.grades = originalGrades;
+        state.schoolYear = originalYear;
+    }
+
+    return isRepeating;
+}
+
 function promoteStudentsFromPreviousYear(prevYear, targetYear) {
     const prevBucket = state.yearsData?.[String(prevYear)];
     if (!prevBucket || !Array.isArray(prevBucket.students) || prevBucket.students.length === 0) {
-        return 0;
+        return { promoted: 0, repeated: 0, graduated: 0 };
     }
 
-    const newStudents = [];
-    const newGrades = {};
+    if (!state.yearsData[String(targetYear)]) {
+        state.yearsData[String(targetYear)] = {
+            students: [],
+            grades: {},
+            headTeachers: {}
+        };
+    }
+
+    const targetBucket = state.yearsData[String(targetYear)];
+    const existingKeys = new Set(
+        (targetBucket.students || []).map(s =>
+            (s.rut && s.rut.trim()) ? `rut:${s.rut.trim().toLowerCase()}` : `name:${s.name.trim().toLowerCase()}`
+        )
+    );
+
+    let promoted = 0;
+    let repeated = 0;
+    let graduated = 0;
 
     prevBucket.students.forEach((st, idx) => {
-        const nextGrade = NEXT_GRADE_MAP[st.grade];
-        if (!nextGrade) return;
+        const key = (st.rut && st.rut.trim())
+            ? `rut:${st.rut.trim().toLowerCase()}`
+            : `name:${st.name.trim().toLowerCase()}`;
 
-        const newId = `stu_${targetYear}_${idx}_${Date.now()}`;
-        newStudents.push({
+        // Evita duplicar si el alumno ya fue promovido antes
+        if (existingKeys.has(key)) return;
+
+        const isRepeating = evaluateStudentPromotionStatus(st, prevBucket);
+        let destGrade = null;
+
+        if (isRepeating) {
+            destGrade = st.grade;
+            repeated++;
+        } else {
+            destGrade = NEXT_GRADE_MAP[st.grade];
+            if (!destGrade) {
+                graduated++;
+                return; // 8° Básico aprobado egresa
+            }
+            promoted++;
+        }
+
+        const newId = `stu_${targetYear}_${idx}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        targetBucket.students.push({
             id: newId,
             name: st.name,
             rut: st.rut || '',
-            grade: nextGrade,
+            grade: destGrade,
             attendanceCalendar: {},
             attendanceObs: { S1: '', S2: '' }
         });
-        newGrades[newId] = { S1: {}, S2: {} };
+        targetBucket.grades[newId] = { S1: {}, S2: {} };
+        existingKeys.add(key);
     });
 
-    state.yearsData[String(targetYear)] = {
-        students: newStudents,
-        grades: newGrades,
-        headTeachers: { ...(prevBucket.headTeachers || {}) }
-    };
+    if (!targetBucket.headTeachers || Object.keys(targetBucket.headTeachers).length === 0) {
+        targetBucket.headTeachers = { ...(prevBucket.headTeachers || {}) };
+    }
 
-    return newStudents.length;
+    return { promoted, repeated, graduated };
+}
+
+function triggerManualPromotion() {
+    saveActiveYearToBucket();
+    const targetYear = Number(state.schoolYear || 2026);
+    const prevYear = targetYear - 1;
+    const prevBucket = state.yearsData?.[String(prevYear)];
+
+    if (!prevBucket || !Array.isArray(prevBucket.students) || prevBucket.students.length === 0) {
+        showToast(`No hay estudiantes registrados en el año ${prevYear} para promover a ${targetYear}.`, 'error');
+        return;
+    }
+
+    const ok = confirm(
+        `¿Promover alumnos desde ${prevYear} hacia ${targetYear}?\n\n` +
+        `• Aprobados suben al curso siguiente (1°→2°, ..., 7°→8°).\n` +
+        `• Reprobados (nota < 4.0 o asistencia < 85%) repiten en su mismo curso.\n` +
+        `• 8° Básico aprobado egresa.\n` +
+        `• Los alumnos ya existentes en ${targetYear} no se duplicarán.`
+    );
+    if (!ok) return;
+
+    pushHistorySnapshot();
+    const res = promoteStudentsFromPreviousYear(prevYear, targetYear);
+    loadYearFromBucket(targetYear);
+    syncState();
+    renderAll();
+
+    const totalMoved = res.promoted + res.repeated;
+    if (totalMoved === 0 && res.graduated === 0) {
+        showToast(`Todos los alumnos de ${prevYear} ya estaban promovidos en ${targetYear}.`, 'info');
+    } else {
+        showToast(`Promoción ${prevYear}→${targetYear}: ${res.promoted} promovidos, ${res.repeated} repitentes, ${res.graduated} egresados.`, 'success');
+    }
 }
 
 function changeSchoolYear(newYear) {
@@ -137,22 +238,29 @@ function changeSchoolYear(newYear) {
         return;
     }
 
+    if (parsed === Number(state.schoolYear)) return;
+
     saveActiveYearToBucket();
 
     const prevYear = parsed - 1;
     const targetBucket = state.yearsData?.[String(parsed)];
     const prevBucket = state.yearsData?.[String(prevYear)];
 
-    if ((!targetBucket || targetBucket.students.length === 0) && prevBucket && prevBucket.students.length > 0) {
+    const targetHasStudents = targetBucket && Array.isArray(targetBucket.students) && targetBucket.students.length > 0;
+    const prevHasStudents = prevBucket && Array.isArray(prevBucket.students) && prevBucket.students.length > 0;
+
+    if (!targetHasStudents && prevHasStudents) {
         const quierePromover = confirm(
-            `El Año Escolar ${parsed} aún no tiene estudiantes.\n\n` +
-            `¿Deseas promover automáticamente a los alumnos de ${prevYear} al curso siguiente (1°→2°, 2°→3°, ..., 7°→8°)?\n` +
-            `• Los alumnos de 8° Básico ${prevYear} egresan.\n` +
-            `• 1° Básico ${parsed} quedará vacío para ingresar alumnos nuevos.`
+            `Estás pasando al Año Escolar ${parsed} (desde ${prevYear}).\n\n` +
+            `¿Deseas promover automáticamente a los ${prevBucket.students.length} alumnos de ${prevYear}?\n` +
+            `• Aprobados avanzan de curso (1°→2°, 2°→3°, ..., 7°→8°).\n` +
+            `• Reprobados (< 4.0 o < 85% asistencia) repiten su curso.\n` +
+            `• 8° Básico aprobado egresa y 1° Básico ${parsed} queda libre para matrícula nueva.`
         );
         if (quierePromover) {
-            const promovidos = promoteStudentsFromPreviousYear(prevYear, parsed);
-            showToast(`¡Listo! ${promovidos} alumnos promovidos al año ${parsed}. 1° Básico quedó disponible para alumnos nuevos.`, 'success');
+            pushHistorySnapshot();
+            const res = promoteStudentsFromPreviousYear(prevYear, parsed);
+            showToast(`Promoción lista: ${res.promoted} promovidos, ${res.repeated} repitentes, ${res.graduated} egresados.`, 'success');
         }
     }
 
