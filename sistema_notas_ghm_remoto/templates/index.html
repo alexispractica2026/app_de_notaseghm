@@ -1,507 +1,545 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1.0">
- <title>Sistema de Calificaciones - Escuela García Hurtado de Mendoza</title>
- <script src="https://cdn.tailwindcss.com"></script>
- <script src="https://unpkg.com/lucide@latest"></script>
- <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
- <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Calificaciones - Escuela García Hurtado de Mendoza</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <style>
+    @media print {
+      @page {
+        size: letter portrait;
+        margin: 8mm 10mm;
+      }
+
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+      }
+
+      /* Ajusta la escala general para que el informe y las firmas entren en 1 sola hoja */
+      #print-area {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        zoom: 0.86;
+      }
+
+      /* Compacta ligeramente celdas y encabezados del certificado */
+      #print-area table th,
+      #print-area table td {
+        padding-top: 3px !important;
+        padding-bottom: 3px !important;
+        line-height: 1.15 !important;
+      }
+
+      /* Evita que el bloque de firmas se corte o pase solo a una segunda hoja */
+      #print-area > div:last-child,
+      #print-area .grid {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+    }
+  </style>
 </head>
 <body class="bg-gray-50 text-gray-800 min-h-screen flex flex-col">
 
- <!-- HEADER INSTITUCIONAL -->
- <header class="bg-blue-900 text-white shadow-md no-print border-b-4 border-yellow-400">
- <div class="container mx-auto px-4 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
- <div class="flex items-center gap-4">
- <img src="{{ url_for('static', filename='img/garcia.png') }}" alt="Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
- <div>
- <h1 class="text-xl md:text-2xl font-bold tracking-tight">Escuela García Hurtado de Mendoza</h1>
- <p class="text-xs md:text-sm text-yellow-300 font-semibold tracking-wider">OSORNO • CHILE • PANEL MULTIGRADO (1° A 8° BÁSICO)</p>
- <div class="flex items-center gap-3 mt-1.5 text-xs text-blue-200">
- <span class="flex items-center gap-1 font-semibold bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-700">
- <i data-lucide="user-check" class="w-3.5 h-3.5 text-yellow-300"></i> <span id="header-teacher-badge">{{ teacher_name }}</span>
- </span>
- <span id="save-status-badge" class="flex items-center gap-1 text-[11px] text-emerald-300">
- <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i> Guardado en servidor
- </span>
- </div>
- </div>
- </div>
+  <!-- HEADER INSTITUCIONAL -->
+  <header class="bg-blue-900 text-white shadow-md no-print border-b-4 border-yellow-400">
+    <div class="container mx-auto px-4 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <img src="{{ url_for('static', filename='img/garcia.png') }}" alt="Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded shadow" onerror="this.src='https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=120'">
+        <div>
+          <h1 class="text-xl md:text-2xl font-bold tracking-tight">Escuela García Hurtado de Mendoza</h1>
+          <p class="text-xs md:text-sm text-yellow-300 font-semibold tracking-wider">OSORNO • CHILE • PANEL MULTIGRADO (1° A 8° BÁSICO)</p>
+          <div class="flex items-center gap-3 mt-1.5 text-xs text-blue-200">
+            <span class="flex items-center gap-1 font-semibold bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-700">
+              <i data-lucide="user-check" class="w-3.5 h-3.5 text-yellow-300"></i> <span id="header-teacher-badge">{{ teacher_name }}</span>
+            </span>
+            <span id="save-status-badge" class="flex items-center gap-1 text-[11px] text-emerald-300">
+              <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i> Guardado en servidor
+            </span>
+          </div>
+        </div>
+      </div>
 
- <div class="flex flex-wrap items-center justify-center gap-2">
- <button id="undo-btn" onclick="undoLastChange()" disabled class="bg-amber-600 hover:bg-amber-500 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-amber-400 shadow-sm opacity-50 cursor-not-allowed" title="Deshacer el último cambio realizado (Ctrl+Z)">
- <i data-lucide="undo-2" class="w-4 h-4"></i> Deshacer (<span id="undo-count">0</span>)
- </button>
- <button onclick="loadDemoData()" class="bg-blue-700 hover:bg-blue-600 text-xs px-3 py-2 rounded-lg font-medium transition flex items-center gap-1.5 border border-blue-500 shadow-sm" title="Cargar alumnos de ejemplo">
- <i data-lucide="sparkles" class="w-4 h-4 text-yellow-300"></i> Cargar Demo
- </button>
- <button onclick="clearSystemData()" class="bg-red-700 hover:bg-red-600 text-xs px-3 py-2 rounded-lg font-medium transition flex items-center gap-1.5 border border-red-500 shadow-sm" title="Borrar toda su base de datos">
- <i data-lucide="trash-2" class="w-4 h-4"></i> Limpiar
- </button>
- <a href="{{ url_for('logout') }}" class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-2 rounded-lg font-semibold transition flex items-center gap-1.5 border border-slate-600 shadow-sm" title="Cerrar Sesión">
- <i data-lucide="log-out" class="w-4 h-4 text-red-300"></i> Salir
- </a>
- </div>
- </div>
- </header>
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button id="undo-btn" onclick="undoLastChange()" disabled class="bg-amber-600 hover:bg-amber-500 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-amber-400 shadow-sm opacity-50 cursor-not-allowed" title="Deshacer el último cambio realizado (Ctrl+Z)">
+          <i data-lucide="undo-2" class="w-4 h-4"></i> Deshacer (<span id="undo-count">0</span>)
+        </button>
+        <button onclick="loadDemoData()" class="bg-blue-700 hover:bg-blue-600 text-xs px-3 py-2 rounded-lg font-medium transition flex items-center gap-1.5 border border-blue-500 shadow-sm" title="Cargar alumnos de ejemplo">
+          <i data-lucide="sparkles" class="w-4 h-4 text-yellow-300"></i> Cargar Demo
+        </button>
+        <button onclick="clearSystemData()" class="bg-red-700 hover:bg-red-600 text-xs px-3 py-2 rounded-lg font-medium transition flex items-center gap-1.5 border border-red-500 shadow-sm" title="Borrar toda su base de datos">
+          <i data-lucide="trash-2" class="w-4 h-4"></i> Limpiar
+        </button>
+        <a href="{{ url_for('logout') }}" class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-2 rounded-lg font-semibold transition flex items-center gap-1.5 border border-slate-600 shadow-sm" title="Cerrar Sesión">
+          <i data-lucide="log-out" class="w-4 h-4 text-red-300"></i> Salir
+        </a>
+      </div>
+    </div>
+  </header>
 
- <!-- BARRA DE CONTROL ACADÉMICO -->
- <div class="bg-white border-b-2 border-blue-900/20 py-3.5 shadow-sm no-print sticky top-0 z-10">
- <div class="container mx-auto px-4">
- <div class="bg-slate-50 border border-gray-300 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
- <div class="lg:col-span-3">
- <label class="block text-[11px] font-bold text-gray-600 mb-1">Asignatura de Ingreso</label>
- <select id="global-subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
- </div>
- <div class="lg:col-span-2">
- <label class="block text-[11px] font-bold text-gray-600 mb-1">Curso</label>
- <select id="global-grade-selector" onchange="selectGrade(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
- <option value="1B">1° Año Básico</option>
- <option value="2B">2° Año Básico</option>
- <option value="3B">3° Año Básico</option>
- <option value="4B">4° Año Básico</option>
- <option value="5B">5° Año Básico</option>
- <option value="6B">6° Año Básico</option>
- <option value="7B">7° Año Básico</option>
- <option value="8B">8° Año Básico</option>
- </select>
- </div>
- <div class="lg:col-span-3">
- <label class="block text-[11px] font-bold text-gray-600 mb-1">Profesor(a) Jefe</label>
- <input type="text" id="global-head-teacher" onchange="updateCourseHeadTeacher(this.value)" placeholder="Ej: Patricia Almonacid S." class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
- </div>
- <div class="lg:col-span-2">
- <label class="block text-[11px] font-bold text-gray-600 mb-1">Período Escolar</label>
- <select id="global-period-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
- <option value="S1">1° Semestre</option>
- <option value="S2">2° Semestre</option>
- <option value="ANUAL">Calificación Anual</option>
- </select>
- </div>
- <div class="lg:col-span-2">
- <label class="block text-[11px] font-bold text-gray-600 mb-1">Año Escolar</label>
- <input type="number" id="global-year-selector" min="2000" max="2099" value="2026" onchange="changeSchoolYear(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
- </div>
- </div>
- </div>
- </div>
+  <!-- BARRA DE CONTROL ACADÉMICO -->
+  <div class="bg-white border-b-2 border-blue-900/20 py-3.5 shadow-sm no-print sticky top-0 z-10">
+    <div class="container mx-auto px-4">
+      <div class="bg-slate-50 border border-gray-300 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-3">
+          <label class="block text-[11px] font-bold text-gray-600 mb-1">Asignatura de Ingreso</label>
+          <select id="global-subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-gray-600 mb-1">Curso</label>
+          <select id="global-grade-selector" onchange="selectGrade(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <option value="1B">1° Año Básico</option>
+            <option value="2B">2° Año Básico</option>
+            <option value="3B">3° Año Básico</option>
+            <option value="4B">4° Año Básico</option>
+            <option value="5B">5° Año Básico</option>
+            <option value="6B">6° Año Básico</option>
+            <option value="7B">7° Año Básico</option>
+            <option value="8B">8° Año Básico</option>
+          </select>
+        </div>
+        <div class="lg:col-span-3">
+          <label class="block text-[11px] font-bold text-gray-600 mb-1">Profesor(a) Jefe</label>
+          <input type="text" id="global-head-teacher" onchange="updateCourseHeadTeacher(this.value)" placeholder="Ej: Patricia Almonacid S." class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-gray-600 mb-1">Período Escolar</label>
+          <select id="global-period-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <option value="S1">1° Semestre</option>
+            <option value="S2">2° Semestre</option>
+            <option value="ANUAL">Calificación Anual</option>
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-[11px] font-bold text-gray-600 mb-1">Año Escolar</label>
+          <input type="number" id="global-year-selector" min="2000" max="2099" value="2026" onchange="changeSchoolYear(this.value)" class="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-bold text-blue-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+      </div>
+    </div>
+  </div>
 
- <!-- MAIN APP WRAPPER -->
- <main class="flex-grow container mx-auto px-4 py-6 no-print">
- <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
- 
- <!-- SIDE NAVIGATION -->
- <aside class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-gray-200 p-4 h-fit">
- <nav class="space-y-1" id="main-nav">
- <button onclick="switchTab('alumnos')" id="tab-btn-alumnos" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition bg-blue-50 text-blue-700">
- <i data-lucide="users" class="w-5 h-5"></i>
- Ingreso de Alumnos
- </button>
- <button onclick="switchTab('calificaciones')" id="tab-btn-calificaciones" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
- <i data-lucide="table-properties" class="w-5 h-5"></i>
- Matriz de Notas (Excel)
- </button>
- <button onclick="switchTab('asistencia')" id="tab-btn-asistencia" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
- <i data-lucide="calendar-check" class="w-5 h-5"></i>
- Registro de Asistencia
- </button>
- <button onclick="switchTab('informes')" id="tab-btn-informes" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
- <i data-lucide="file-text" class="w-5 h-5"></i>
- Informes y Actas PDF
- </button>
- <button onclick="switchTab('exportar')" id="tab-btn-exportar" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
- <i data-lucide="download" class="w-5 h-5"></i>
- Respaldos y Archivos
- </button>
- </nav>
- </aside>
+  <!-- MAIN APP WRAPPER -->
+  <main class="flex-grow container mx-auto px-4 py-6 no-print">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- SIDE NAVIGATION -->
+      <aside class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-gray-200 p-4 h-fit">
+        <nav class="space-y-1" id="main-nav">
+          <button onclick="switchTab('alumnos')" id="tab-btn-alumnos" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition bg-blue-50 text-blue-700">
+            <i data-lucide="users" class="w-5 h-5"></i>
+            Ingreso de Alumnos
+          </button>
+          <button onclick="switchTab('calificaciones')" id="tab-btn-calificaciones" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
+            <i data-lucide="table-properties" class="w-5 h-5"></i>
+            Matriz de Notas (Excel)
+          </button>
+          <button onclick="switchTab('asistencia')" id="tab-btn-asistencia" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
+            <i data-lucide="calendar-check" class="w-5 h-5"></i>
+            Registro de Asistencia
+          </button>
+          <button onclick="switchTab('informes')" id="tab-btn-informes" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
+            <i data-lucide="file-text" class="w-5 h-5"></i>
+            Informes y Actas PDF
+          </button>
+          <button onclick="switchTab('exportar')" id="tab-btn-exportar" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition text-gray-600 hover:bg-gray-50">
+            <i data-lucide="download" class="w-5 h-5"></i>
+            Respaldos y Archivos
+          </button>
+        </nav>
+      </aside>
 
- <!-- WORKSPACE SECTIONS -->
- <section class="lg:col-span-9 space-y-6">
+      <!-- WORKSPACE SECTIONS -->
+      <section class="lg:col-span-9 space-y-6">
 
- <!-- NOTIFICATION TOAST -->
- <div id="toast" class="hidden transform translate-y-2 opacity-0 transition-all duration-300 fixed bottom-5 right-5 z-50 bg-gray-950 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 border border-gray-800">
- <span id="toast-icon"></span>
- <p id="toast-message" class="text-sm font-medium"></p>
- </div>
+        <!-- NOTIFICATION TOAST -->
+        <div id="toast" class="hidden transform translate-y-2 opacity-0 transition-all duration-300 fixed bottom-5 right-5 z-50 bg-gray-950 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 border border-gray-800">
+          <span id="toast-icon"></span>
+          <p id="toast-message" class="text-sm font-medium"></p>
+        </div>
 
- <!-- TAB 1: ALUMNOS -->
- <div id="tab-content-alumnos" class="tab-pane space-y-6">
- <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <h2 class="text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
- <i data-lucide="users" class="text-blue-600"></i> Gestión de Alumnos - <span class="current-grade-text text-blue-800">1° Año Básico</span>
- </h2>
- <p class="text-gray-500 text-sm mb-6">Carga, edita o registra los estudiantes correspondientes al curso activo.</p>
+        <!-- TAB 1: ALUMNOS -->
+        <div id="tab-content-alumnos" class="tab-pane space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 class="text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
+              <i data-lucide="users" class="text-blue-600"></i> Gestión de Alumnos - <span class="current-grade-text text-blue-800">1° Año Básico</span>
+            </h2>
+            <p class="text-gray-500 text-sm mb-6">Carga, edita o registra los estudiantes correspondientes al curso activo.</p>
 
- <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
- <div class="border border-gray-100 rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
- <div>
- <h3 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-1.5">
- <i data-lucide="user-plus" class="w-4 h-4 text-blue-500"></i> Registro Individual
- </h3>
- <form id="form-single-student" onsubmit="addSingleStudent(event)" class="space-y-3">
- <div>
- <label class="block text-xs font-semibold text-gray-500 mb-1">Nombre Completo</label>
- <input type="text" id="student-name" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" placeholder="Ej: Juan Pérez González">
- </div>
- <div>
- <label class="block text-xs font-semibold text-gray-500 mb-1">RUT</label>
- <input type="text" id="student-rut" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Ej: 21.345.678-9">
- </div>
- <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 rounded-lg transition shadow-sm">
- Registrar Alumno
- </button>
- </form>
- </div>
- </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div class="border border-gray-100 rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-1.5">
+                    <i data-lucide="user-plus" class="w-4 h-4 text-blue-500"></i> Registro Individual
+                  </h3>
+                  <form id="form-single-student" onsubmit="addSingleStudent(event)" class="space-y-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-500 mb-1">Nombre Completo</label>
+                      <input type="text" id="student-name" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" placeholder="Ej: Juan Pérez González">
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-gray-500 mb-1">RUT</label>
+                      <input type="text" id="student-rut" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Ej: 21.345.678-9">
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 rounded-lg transition shadow-sm">
+                      Registrar Alumno
+                    </button>
+                  </form>
+                </div>
+              </div>
 
- <div class="border border-gray-100 rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
- <div>
- <h3 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1.5">
- <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Importar Archivo Excel
- </h3>
- <p class="text-[11px] text-gray-500 mb-3">Sube una planilla. Se leerá la primera columna como <b>Nombre</b> y la segunda como <b>RUT</b>.</p>
- <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center bg-white hover:bg-gray-100 transition relative">
- <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" onchange="importFromExcelFile(event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
- <i data-lucide="upload-cloud" class="w-8 h-8 mx-auto text-emerald-500 mb-1"></i>
- <span class="text-xs text-gray-600 font-bold block">Seleccionar Archivo</span>
- <span class="text-[10px] text-gray-400 block mt-0.5">Soporta .xlsx, .xls, .csv</span>
- </div>
- </div>
- </div>
+              <div class="border border-gray-100 rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1.5">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Importar Archivo Excel
+                  </h3>
+                  <p class="text-[11px] text-gray-500 mb-3">Sube una planilla. Se leerá la primera columna como <b>Nombre</b> y la segunda como <b>RUT</b>.</p>
+                  <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center bg-white hover:bg-gray-100 transition relative">
+                    <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" onchange="importFromExcelFile(event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                    <i data-lucide="upload-cloud" class="w-8 h-8 mx-auto text-emerald-500 mb-1"></i>
+                    <span class="text-xs text-gray-600 font-bold block">Seleccionar Archivo</span>
+                    <span class="text-[10px] text-gray-400 block mt-0.5">Soporta .xlsx, .xls, .csv</span>
+                  </div>
+                </div>
+              </div>
 
- <div class="border border-gray-100 rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
- <div>
- <h3 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1.5">
- <i data-lucide="clipboard-list" class="w-4 h-4 text-purple-500"></i> Copiar y Pegar Masivo
- </h3>
- <p class="text-[11px] text-gray-500 mb-2">Puedes pegar nombres y RUTs tabulados directo desde Excel.</p>
- <div class="space-y-3">
- <div>
- <textarea id="bulk-names" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono" placeholder="Juan Perez 21.345.678-9&#10;María Soto 22.405.394-1"></textarea>
- </div>
- <button onclick="addBulkStudents()" class="w-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold py-2 rounded-lg transition shadow-sm">
- Procesar y Cargar Lista
- </button>
- </div>
- </div>
- </div>
- </div>
+              <div class="border border-gray-100 rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-1.5">
+                    <i data-lucide="clipboard-list" class="w-4 h-4 text-purple-500"></i> Copiar y Pegar Masivo
+                  </h3>
+                  <p class="text-[11px] text-gray-500 mb-2">Puedes pegar nombres y RUTs tabulados directo desde Excel.</p>
+                  <div class="space-y-3">
+                    <div>
+                      <textarea id="bulk-names" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono" placeholder="Juan Perez 21.345.678-9&#10;María Soto 22.405.394-1"></textarea>
+                    </div>
+                    <button onclick="addBulkStudents()" class="w-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold py-2 rounded-lg transition shadow-sm">
+                      Procesar y Cargar Lista
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
- <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
- <h3 class="text-base font-bold text-gray-950 flex items-center gap-2">
- <i data-lucide="list-ordered" class="text-blue-600"></i> Estudiantes en <span class="current-grade-text text-blue-800">1° Año Básico</span>
- <span id="student-count-badge" class="bg-blue-100 text-blue-800 text-xs px-2.5 py-0.5 rounded-full font-bold">0</span>
- </h3>
- <button onclick="removeStudentsFromCurrentGrade()" class="text-xs text-red-600 hover:text-red-850 hover:underline font-semibold flex items-center gap-1">
- <i data-lucide="user-x" class="w-3.5 h-3.5"></i> Vaciar lista de este curso
- </button>
- </div>
- <div class="overflow-x-auto max-h-96 border border-gray-150 rounded-lg">
- <table class="w-full text-sm text-left">
- <thead class="bg-gray-50 text-gray-500 text-xs uppercase border-b border-gray-200">
- <tr>
- <th class="px-4 py-3 text-center w-12 font-bold">N°</th>
- <th class="px-4 py-3">Nombre Completo</th>
- <th class="px-4 py-3 w-44">RUT</th>
- <th class="px-4 py-3 text-center w-28">Modificar</th>
- </tr>
- </thead>
- <tbody id="students-list-body" class="divide-y divide-gray-100"></tbody>
- </table>
- </div>
- </div>
- </div>
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
+              <h3 class="text-base font-bold text-gray-950 flex items-center gap-2">
+                <i data-lucide="list-ordered" class="text-blue-600"></i> Estudiantes en <span class="current-grade-text text-blue-800">1° Año Básico</span>
+                <span id="student-count-badge" class="bg-blue-100 text-blue-800 text-xs px-2.5 py-0.5 rounded-full font-bold">0</span>
+              </h3>
+              <button onclick="removeStudentsFromCurrentGrade()" class="text-xs text-red-600 hover:text-red-850 hover:underline font-semibold flex items-center gap-1">
+                <i data-lucide="user-x" class="w-3.5 h-3.5"></i> Vaciar lista de este curso
+              </button>
+            </div>
+            <div class="overflow-x-auto max-h-96 border border-gray-150 rounded-lg">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-gray-50 text-gray-500 text-xs uppercase border-b border-gray-200">
+                  <tr>
+                    <th class="px-4 py-3 text-center w-12 font-bold">N°</th>
+                    <th class="px-4 py-3">Nombre Completo</th>
+                    <th class="px-4 py-3 w-44">RUT</th>
+                    <th class="px-4 py-3 text-center w-28">Modificar</th>
+                  </tr>
+                </thead>
+                <tbody id="students-list-body" class="divide-y divide-gray-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
 
- <!-- TAB 2: MATRIZ DE CALIFICACIONES -->
- <div id="tab-content-calificaciones" class="tab-pane hidden space-y-6">
- <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
- <div>
- <h2 class="text-lg font-bold text-gray-950 flex items-center gap-2">
- <i data-lucide="table-properties" class="text-blue-600"></i> Libro de Calificaciones - <span class="current-grade-text text-blue-800">1° Año Básico</span>
- </h2>
- <p class="text-gray-500 text-sm">Haz clic en cualquier nota para modificarla o presiona limpiar en el encabezado de columna.</p>
- </div>
- <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
- <div class="min-w-[170px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Período</label>
- <select id="semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
- <option value="S1">1° Semestre</option>
- <option value="S2">2° Semestre</option>
- </select>
- </div>
- <div class="min-w-[230px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Seleccionar Asignatura</label>
- <select id="subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
- </div>
- </div>
- </div>
+        <!-- TAB 2: MATRIZ DE CALIFICACIONES -->
+        <div id="tab-content-calificaciones" class="tab-pane hidden space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+              <div>
+                <h2 class="text-lg font-bold text-gray-950 flex items-center gap-2">
+                  <i data-lucide="table-properties" class="text-blue-600"></i> Libro de Calificaciones - <span class="current-grade-text text-blue-800">1° Año Básico</span>
+                </h2>
+                <p class="text-gray-500 text-sm">Haz clic en cualquier nota para modificarla o presiona limpiar en el encabezado de columna.</p>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                <div class="min-w-[170px]">
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Período</label>
+                  <select id="semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+                    <option value="S1">1° Semestre</option>
+                    <option value="S2">2° Semestre</option>
+                  </select>
+                </div>
+                <div class="min-w-[230px]">
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Seleccionar Asignatura</label>
+                  <select id="subject-selector" onchange="changeGlobalSubject(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
+                </div>
+              </div>
+            </div>
 
- <div class="bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded-r-lg text-xs text-yellow-800 mb-4 flex flex-col gap-1">
- <span class="font-semibold flex items-center gap-1">💡 <b>Navegación y Corrección:</b> Usa las flechas (↑ ↓ ← →) para moverte. Si te equivocas, usa <b>Deshacer</b> arriba o deja la celda vacía.</span>
- <span id="subject-entry-tip" class="font-bold text-blue-900"></span>
- </div>
+            <div class="bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded-r-lg text-xs text-yellow-800 mb-4 flex flex-col gap-1">
+              <span class="font-semibold flex items-center gap-1">💡 <b>Navegación y Corrección:</b> Usa las flechas (↑ ↓ ← →) para moverte. Si te equivocas, usa <b>Deshacer</b> arriba o deja la celda vacía.</span>
+              <span id="subject-entry-tip" class="font-bold text-blue-900"></span>
+            </div>
 
- <div class="overflow-x-auto border border-gray-200 rounded-xl">
- <table class="w-full text-sm text-left border-collapse">
- <thead class="bg-blue-900 text-white text-xs uppercase">
- <tr>
- <th class="px-3 py-3 text-center border border-blue-800 w-12 font-bold">N°</th>
- <th class="px-4 py-3 border border-blue-800 min-w-[200px]">Alumno</th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N1 <button onclick="clearSubjectColumn(0)" title="Limpiar columna N1" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N2 <button onclick="clearSubjectColumn(1)" title="Limpiar columna N2" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N3 <button onclick="clearSubjectColumn(2)" title="Limpiar columna N3" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N4 <button onclick="clearSubjectColumn(3)" title="Limpiar columna N4" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N5 <button onclick="clearSubjectColumn(4)" title="Limpiar columna N5" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N6 <button onclick="clearSubjectColumn(5)" title="Limpiar columna N6" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N7 <button onclick="clearSubjectColumn(6)" title="Limpiar columna N7" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N8 <button onclick="clearSubjectColumn(7)" title="Limpiar columna N8" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N9 <button onclick="clearSubjectColumn(8)" title="Limpiar columna N9" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-1 py-2 text-center border border-blue-800 w-12">N10 <button onclick="clearSubjectColumn(9)" title="Limpiar columna N10" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
- <th class="px-3 py-3 text-center border border-blue-800 bg-blue-950 font-black w-16">PROM.</th>
- </tr>
- </thead>
- <tbody id="grade-matrix-body" class="divide-y divide-gray-200"></tbody>
- </table>
- </div>
- </div>
- </div>
+            <div class="overflow-x-auto border border-gray-200 rounded-xl">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead class="bg-blue-900 text-white text-xs uppercase">
+                  <tr>
+                    <th class="px-3 py-3 text-center border border-blue-800 w-12 font-bold">N°</th>
+                    <th class="px-4 py-3 border border-blue-800 min-w-[200px]">Alumno</th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N1 <button onclick="clearSubjectColumn(0)" title="Limpiar columna N1" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N2 <button onclick="clearSubjectColumn(1)" title="Limpiar columna N2" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N3 <button onclick="clearSubjectColumn(2)" title="Limpiar columna N3" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N4 <button onclick="clearSubjectColumn(3)" title="Limpiar columna N4" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N5 <button onclick="clearSubjectColumn(4)" title="Limpiar columna N5" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N6 <button onclick="clearSubjectColumn(5)" title="Limpiar columna N6" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N7 <button onclick="clearSubjectColumn(6)" title="Limpiar columna N7" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N8 <button onclick="clearSubjectColumn(7)" title="Limpiar columna N8" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N9 <button onclick="clearSubjectColumn(8)" title="Limpiar columna N9" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-1 py-2 text-center border border-blue-800 w-12">N10 <button onclick="clearSubjectColumn(9)" title="Limpiar columna N10" class="block mx-auto text-[9px] text-yellow-300 hover:underline">Limpiar</button></th>
+                    <th class="px-3 py-3 text-center border border-blue-800 bg-blue-950 font-black w-16">PROM.</th>
+                  </tr>
+                </thead>
+                <tbody id="grade-matrix-body" class="divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
 
- <!-- TAB 3: ASISTENCIA -->
- <div id="tab-content-asistencia" class="tab-pane hidden space-y-6">
- <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
- <div>
- <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
- <i data-lucide="calendar-check" class="text-blue-600"></i> Libro de Asistencia Mensual - <span class="current-grade-text text-blue-800">1° Año Básico</span>
- </h2>
- <p class="text-gray-500 text-sm">Marca asistencia día por día (clic en la celda) o pasa lista a todo el curso haciendo clic en el día arriba.</p>
- </div>
- <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
- <div class="min-w-[160px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Semestre</label>
- <select id="attendance-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
- <option value="S1">1° Semestre</option>
- <option value="S2">2° Semestre</option>
- </select>
- </div>
- <div class="min-w-[210px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Mes Escolar (<span class="current-school-year-text">2026</span>)</label>
- <select id="attendance-month-selector" onchange="changeAttendanceMonth(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
- </div>
- </div>
- </div>
+        <!-- TAB 3: ASISTENCIA -->
+        <div id="tab-content-asistencia" class="tab-pane hidden space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+              <div>
+                <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                  <i data-lucide="calendar-check" class="text-blue-600"></i> Libro de Asistencia Mensual - <span class="current-grade-text text-blue-800">1° Año Básico</span>
+                </h2>
+                <p class="text-gray-500 text-sm">Marca asistencia día por día (clic en la celda) o pasa lista a todo el curso haciendo clic en el día arriba.</p>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                <div class="min-w-[160px]">
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Semestre</label>
+                  <select id="attendance-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+                    <option value="S1">1° Semestre</option>
+                    <option value="S2">2° Semestre</option>
+                  </select>
+                </div>
+                <div class="min-w-[210px]">
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Mes Escolar (<span class="current-school-year-text">2026</span>)</label>
+                  <select id="attendance-month-selector" onchange="changeAttendanceMonth(this.value)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
+                </div>
+              </div>
+            </div>
 
- <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
- <div class="bg-gradient-to-br from-blue-50 to-white border border-blue-100 rounded-xl p-3.5 flex items-center gap-3">
- <div class="bg-blue-600 text-white p-2 rounded-lg"><i data-lucide="bar-chart-3" class="w-5 h-5"></i></div>
- <div>
- <span class="text-[10px] font-bold text-gray-400 uppercase block">Asistencia Semestre</span>
- <span id="att-summary-avg" class="text-xl font-black text-blue-900">100%</span>
- </div>
- </div>
- <div class="bg-gradient-to-br from-emerald-50 to-white border border-emerald-100 rounded-xl p-3.5 flex items-center gap-3">
- <div class="bg-emerald-600 text-white p-2 rounded-lg"><i data-lucide="user-check" class="w-5 h-5"></i></div>
- <div>
- <span class="text-[10px] font-bold text-gray-400 uppercase block">Sobre 85% Legal</span>
- <span id="att-summary-ok" class="text-xl font-black text-emerald-700">0</span>
- </div>
- </div>
- <div class="bg-gradient-to-br from-red-50 to-white border border-red-100 rounded-xl p-3.5 flex items-center gap-3">
- <div class="bg-red-600 text-white p-2 rounded-lg"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
- <div>
- <span class="text-[10px] font-bold text-gray-400 uppercase block">En Riesgo (&lt;85%)</span>
- <span id="att-summary-risk" class="text-xl font-black text-red-600">0</span>
- </div>
- </div>
- </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+              <div class="bg-gradient-to-br from-blue-50 to-white border border-blue-100 rounded-xl p-3.5 flex items-center gap-3">
+                <div class="bg-blue-600 text-white p-2 rounded-lg"><i data-lucide="bar-chart-3" class="w-5 h-5"></i></div>
+                <div>
+                  <span class="text-[10px] font-bold text-gray-400 uppercase block">Asistencia Semestre</span>
+                  <span id="att-summary-avg" class="text-xl font-black text-blue-900">100%</span>
+                </div>
+              </div>
+              <div class="bg-gradient-to-br from-emerald-50 to-white border border-emerald-100 rounded-xl p-3.5 flex items-center gap-3">
+                <div class="bg-emerald-600 text-white p-2 rounded-lg"><i data-lucide="user-check" class="w-5 h-5"></i></div>
+                <div>
+                  <span class="text-[10px] font-bold text-gray-400 uppercase block">Sobre 85% Legal</span>
+                  <span id="att-summary-ok" class="text-xl font-black text-emerald-700">0</span>
+                </div>
+              </div>
+              <div class="bg-gradient-to-br from-red-50 to-white border border-red-100 rounded-xl p-3.5 flex items-center gap-3">
+                <div class="bg-red-600 text-white p-2 rounded-lg"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
+                <div>
+                  <span class="text-[10px] font-bold text-gray-400 uppercase block">En Riesgo (&lt;85%)</span>
+                  <span id="att-summary-risk" class="text-xl font-black text-red-600">0</span>
+                </div>
+              </div>
+            </div>
 
- <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-5 flex flex-col lg:flex-row items-center justify-between gap-3">
- <div class="flex flex-wrap items-center gap-3 text-xs">
- <span class="font-bold text-gray-600">Simbología (clic en celda):</span>
- <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-black flex items-center justify-center">P</span> Presente</span>
- <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-red-100 text-red-700 border border-red-300 font-black flex items-center justify-center">A</span> Ausente</span>
- <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-black flex items-center justify-center">J</span> Justificado</span>
- <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-gray-50 text-gray-400 border border-gray-200 font-bold flex items-center justify-center">·</span> Sin clases</span>
- </div>
- <div class="flex flex-wrap items-center gap-2">
- <button onclick="markWholeMonthPresent()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition">Completar Mes (P)</button>
- <button onclick="clearCurrentMonthAttendance()" class="bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-lg transition">Limpiar Mes</button>
- </div>
- </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-5 flex flex-col lg:flex-row items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-3 text-xs">
+                <span class="font-bold text-gray-600">Simbología (clic en celda):</span>
+                <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-black flex items-center justify-center">P</span> Presente</span>
+                <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-red-100 text-red-700 border border-red-300 font-black flex items-center justify-center">A</span> Ausente</span>
+                <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-black flex items-center justify-center">J</span> Justificado</span>
+                <span class="inline-flex items-center gap-1"><span class="w-5 h-5 rounded bg-gray-50 text-gray-400 border border-gray-200 font-bold flex items-center justify-center">·</span> Sin clases</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="markWholeMonthPresent()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition">Completar Mes (P)</button>
+                <button onclick="clearCurrentMonthAttendance()" class="bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-lg transition">Limpiar Mes</button>
+              </div>
+            </div>
 
- <div class="overflow-x-auto border border-gray-200 rounded-xl">
- <table class="w-full text-xs border-collapse">
- <thead id="attendance-calendar-head" class="bg-blue-900 text-white uppercase"></thead>
- <tbody id="attendance-list-body" class="divide-y divide-gray-200"></tbody>
- </table>
- </div>
- </div>
- </div>
+            <div class="overflow-x-auto border border-gray-200 rounded-xl">
+              <table class="w-full text-xs border-collapse">
+                <thead id="attendance-calendar-head" class="bg-blue-900 text-white uppercase"></thead>
+                <tbody id="attendance-list-body" class="divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
 
- <!-- TAB 4: INFORMES -->
- <div id="tab-content-informes" class="tab-pane hidden space-y-6">
- <div class="bg-gradient-to-r from-blue-900 to-indigo-900 text-white rounded-xl shadow-md p-6">
- <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
- <div>
- <h2 class="text-lg font-bold flex items-center gap-2">
- <i data-lucide="files" class="text-yellow-400"></i> Descargas de Curso Completo (PDF)
- </h2>
- <p class="text-blue-100 text-xs mt-1">Genera y exporta en formato PDF los documentos correspondientes a <strong class="current-grade-text">1° Año Básico</strong> (<span class="current-school-year-text">2026</span>).</p>
- </div>
- <div class="flex flex-wrap gap-2 w-full lg:w-auto">
- <button onclick="printCourseActa()" class="flex-1 lg:flex-none bg-yellow-500 hover:bg-yellow-600 text-gray-950 text-xs font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-1.5 transition shadow-sm">
- <i data-lucide="clipboard-list" class="w-4 h-4"></i> Descargar Acta de Notas (PDF)
- </button>
- <button onclick="printAllStudentReports()" class="flex-1 lg:flex-none bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-1.5 transition border border-blue-500 shadow-sm">
- <i data-lucide="file-check-2" class="w-4 h-4"></i> Descargar Todos los Informes (PDF)
- </button>
- </div>
- </div>
- </div>
+        <!-- TAB 4: INFORMES -->
+        <div id="tab-content-informes" class="tab-pane hidden space-y-6">
+          <div class="bg-gradient-to-r from-blue-900 to-indigo-900 text-white rounded-xl shadow-md p-6">
+            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-lg font-bold flex items-center gap-2">
+                  <i data-lucide="files" class="text-yellow-400"></i> Descargas de Curso Completo (PDF)
+                </h2>
+                <p class="text-blue-100 text-xs mt-1">Genera y exporta en formato PDF los documentos correspondientes a <strong class="current-grade-text">1° Año Básico</strong> (<span class="current-school-year-text">2026</span>).</p>
+              </div>
+              <div class="flex flex-wrap gap-2 w-full lg:w-auto">
+                <button onclick="printCourseActa()" class="flex-1 lg:flex-none bg-yellow-500 hover:bg-yellow-600 text-gray-950 text-xs font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-1.5 transition shadow-sm">
+                  <i data-lucide="clipboard-list" class="w-4 h-4"></i> Descargar Acta de Notas (PDF)
+                </button>
+                <button onclick="printAllStudentReports()" class="flex-1 lg:flex-none bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold py-2.5 px-4 rounded-lg flex items-center justify-center gap-1.5 transition border border-blue-500 shadow-sm">
+                  <i data-lucide="file-check-2" class="w-4 h-4"></i> Descargar Todos los Informes (PDF)
+                </button>
+              </div>
+            </div>
+          </div>
 
- <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
- <div>
- <h2 class="text-base font-bold text-gray-900 flex items-center gap-2">
- <i data-lucide="user" class="text-blue-600"></i> Certificado Oficial de Calificaciones
- </h2>
- <p class="text-gray-500 text-sm">Selecciona un alumno y período para ver y descargar su certificado ministerial.</p>
- </div>
- <div class="flex gap-2">
- <div class="w-28">
- <label class="block text-xs font-bold text-gray-600 mb-1">Año</label>
- <input type="number" id="report-year-selector" min="2000" max="2099" value="2026" onchange="changeSchoolYear(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
- </div>
- <div class="min-w-[175px]">
- <label class="block text-xs font-bold text-gray-600 mb-1">Período</label>
- <select id="report-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
- <option value="S1">1° Semestre</option>
- <option value="S2">2° Semestre</option>
- <option value="ANUAL">Calificación Anual</option>
- </select>
- </div>
- </div>
- </div>
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <h2 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                  <i data-lucide="user" class="text-blue-600"></i> Certificado Oficial de Calificaciones
+                </h2>
+                <p class="text-gray-500 text-sm">Selecciona un alumno y período para ver y descargar su certificado ministerial.</p>
+              </div>
+              <div class="flex gap-2">
+                <div class="w-28">
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Año</label>
+                  <input type="number" id="report-year-selector" min="2000" max="2099" value="2026" onchange="changeSchoolYear(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+                </div>
+                <div class="min-w-[175px]">
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Período</label>
+                  <select id="report-semester-selector" onchange="changeSemester(this.value)" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold bg-blue-50 text-blue-900">
+                    <option value="S1">1° Semestre</option>
+                    <option value="S2">2° Semestre</option>
+                    <option value="ANUAL">Calificación Anual</option>
+                  </select>
+                </div>
+              </div>
+            </div>
 
- <div class="flex flex-col sm:flex-row gap-4 mb-6">
- <div class="flex-grow">
- <label class="block text-xs font-bold text-gray-600 mb-1">Seleccionar Estudiante</label>
- <select id="student-report-selector" onchange="generateReport()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
- </div>
- <div class="flex items-end">
- <button onclick="printReport()" class="w-full sm:w-auto bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shadow-md">
- <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Certificado
- </button>
- </div>
- </div>
+            <div class="flex flex-col sm:flex-row gap-4 mb-6">
+              <div class="flex-grow">
+                <label class="block text-xs font-bold text-gray-600 mb-1">Seleccionar Estudiante</label>
+                <select id="student-report-selector" onchange="generateReport()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
+              </div>
+              <div class="flex items-end">
+                <button onclick="printReport()" class="w-full sm:w-auto bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 transition shadow-md">
+                  <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Certificado
+                </button>
+              </div>
+            </div>
 
- <div class="border border-gray-300 rounded-xl bg-slate-100 p-4 md:p-8 flex justify-center">
- <div id="print-area-wrapper" class="bg-white shadow-lg border border-gray-200 rounded w-full max-w-[800px] p-6 text-black relative">
- <span class="absolute top-2 right-2 bg-yellow-100 text-yellow-800 font-bold text-[10px] px-2 py-0.5 rounded uppercase tracking-wider no-print">Vista Previa Impresión</span>
- <div id="report-view"></div>
- </div>
- </div>
- </div>
- </div>
+            <div class="border border-gray-300 rounded-xl bg-slate-100 p-4 md:p-8 flex justify-center">
+              <div id="print-area-wrapper" class="bg-white shadow-lg border border-gray-200 rounded w-full max-w-[800px] p-6 text-black relative">
+                <span class="absolute top-2 right-2 bg-yellow-100 text-yellow-800 font-bold text-[10px] px-2 py-0.5 rounded uppercase tracking-wider no-print">Vista Previa Impresión</span>
+                <div id="report-view"></div>
+              </div>
+            </div>
+          </div>
+        </div>
 
- <!-- TAB 5: EXPORTAR -->
- <div id="tab-content-exportar" class="tab-pane hidden space-y-6">
- <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
- <h2 class="text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
- <i data-lucide="download" class="text-blue-600"></i> Exportar a Excel y Respaldos
- </h2>
- <p class="text-gray-500 text-sm mb-6">Descarga la planilla del curso o exporta un respaldo total de tu cuenta.</p>
+        <!-- TAB 5: EXPORTAR -->
+        <div id="tab-content-exportar" class="tab-pane hidden space-y-6">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h2 class="text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
+              <i data-lucide="download" class="text-blue-600"></i> Exportar a Excel y Respaldos
+            </h2>
+            <p class="text-gray-500 text-sm mb-6">Descarga la planilla del curso o exporta un respaldo total de tu cuenta.</p>
 
- <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
- <div class="border border-gray-200 rounded-xl p-5 bg-gradient-to-br from-emerald-50 to-white flex flex-col justify-between h-56">
- <div>
- <div class="bg-emerald-100 text-emerald-800 p-2.5 rounded-lg w-fit mb-3"><i data-lucide="file-spreadsheet" class="w-6 h-6"></i></div>
- <h3 class="font-bold text-gray-800 mb-1">Planilla Excel de Notas (.csv)</h3>
- <p class="text-xs text-gray-500">Genera una matriz en formato CSV con punto y coma (;) para <b class="current-grade-text">1° Año Básico</b> (<span class="current-school-year-text">2026</span>).</p>
- </div>
- <button onclick="exportToExcel()" class="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition shadow-sm">
- <i data-lucide="download" class="w-4 h-4"></i> Descargar Planilla de este Curso
- </button>
- </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="border border-gray-200 rounded-xl p-5 bg-gradient-to-br from-emerald-50 to-white flex flex-col justify-between h-56">
+                <div>
+                  <div class="bg-emerald-100 text-emerald-800 p-2.5 rounded-lg w-fit mb-3"><i data-lucide="file-spreadsheet" class="w-6 h-6"></i></div>
+                  <h3 class="font-bold text-gray-800 mb-1">Planilla Excel de Notas (.csv)</h3>
+                  <p class="text-xs text-gray-500">Genera una matriz en formato CSV con punto y coma (;) para <b class="current-grade-text">1° Año Básico</b> (<span class="current-school-year-text">2026</span>).</p>
+                </div>
+                <button onclick="exportToExcel()" class="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition shadow-sm">
+                  <i data-lucide="download" class="w-4 h-4"></i> Descargar Planilla de este Curso
+                </button>
+              </div>
 
- <div class="border border-gray-200 rounded-xl p-5 bg-gradient-to-br from-blue-50 to-white flex flex-col justify-between h-56">
- <div>
- <div class="bg-blue-100 text-blue-800 p-2.5 rounded-lg w-fit mb-3"><i data-lucide="database" class="w-6 h-6"></i></div>
- <h3 class="font-bold text-gray-800 mb-1">Copia de Seguridad de tu Cuenta</h3>
- <p class="text-xs text-gray-500">Exporta o restaura tus cursos (1° a 8° Básico) en formato JSON.</p>
- </div>
- <div class="flex gap-2 mt-4">
- <button onclick="downloadBackup()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition text-center text-xs shadow-sm">
- <i data-lucide="save" class="w-3.5 h-3.5"></i> Exportar
- </button>
- <label class="flex-1 bg-gray-600 hover:bg-gray-700 text-white text-sm font-semibold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer text-center text-xs shadow-sm">
- <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Importar
- <input type="file" id="import-backup-file" class="hidden" onchange="importBackup(event)">
- </label>
- </div>
- </div>
- </div>
- </div>
- </div>
+              <div class="border border-gray-200 rounded-xl p-5 bg-gradient-to-br from-blue-50 to-white flex flex-col justify-between h-56">
+                <div>
+                  <div class="bg-blue-100 text-blue-800 p-2.5 rounded-lg w-fit mb-3"><i data-lucide="database" class="w-6 h-6"></i></div>
+                  <h3 class="font-bold text-gray-800 mb-1">Copia de Seguridad de tu Cuenta</h3>
+                  <p class="text-xs text-gray-500">Exporta o restaura tus cursos (1° a 8° Básico) en formato JSON.</p>
+                </div>
+                <div class="flex gap-2 mt-4">
+                  <button onclick="downloadBackup()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition text-center text-xs shadow-sm">
+                    <i data-lucide="save" class="w-3.5 h-3.5"></i> Exportar
+                  </button>
+                  <label class="flex-1 bg-gray-600 hover:bg-gray-700 text-white text-sm font-semibold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer text-center text-xs shadow-sm">
+                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Importar
+                    <input type="file" id="import-backup-file" class="hidden" onchange="importBackup(event)">
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
 
- </section>
- </div>
- </main>
+      </section>
+    </div>
+  </main>
 
- <!-- MODAL PARA EDITAR ALUMNO -->
- <div id="edit-student-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs items-center justify-center p-4 no-print">
- <div class="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden">
- <div class="bg-blue-900 text-white px-5 py-3.5 flex items-center justify-between">
- <h3 class="text-sm font-bold flex items-center gap-2">
- <i data-lucide="user-cog" class="w-4 h-4 text-yellow-300"></i> Modificar Datos del Estudiante
- </h3>
- <button onclick="closeEditStudentModal()" class="text-blue-200 hover:text-white">
- <i data-lucide="x" class="w-5 h-5"></i>
- </button>
- </div>
- <form onsubmit="saveEditedStudent(event)" class="p-5 space-y-4">
- <input type="hidden" id="edit-student-id">
- <div>
- <label class="block text-xs font-bold text-gray-600 mb-1">Nombre Completo</label>
- <input type="text" id="edit-student-name" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
- </div>
- <div>
- <label class="block text-xs font-bold text-gray-600 mb-1">RUT</label>
- <input type="text" id="edit-student-rut" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
- </div>
- <div>
- <label class="block text-xs font-bold text-gray-600 mb-1">Curso Asignado (Permite cambiar de curso si hubo error)</label>
- <select id="edit-student-grade" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
- </div>
- <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
- <button type="button" onclick="closeEditStudentModal()" class="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg">Cancelar</button>
- <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-sm">Guardar Cambios</button>
- </div>
- </form>
- </div>
- </div>
+  <!-- MODAL PARA EDITAR ALUMNO -->
+  <div id="edit-student-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden">
+      <div class="bg-blue-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm font-bold flex items-center gap-2">
+          <i data-lucide="user-cog" class="w-4 h-4 text-yellow-300"></i> Modificar Datos del Estudiante
+        </h3>
+        <button onclick="closeEditStudentModal()" class="text-blue-200 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="saveEditedStudent(event)" class="p-5 space-y-4">
+        <input type="hidden" id="edit-student-id">
+        <div>
+          <label class="block text-xs font-bold text-gray-600 mb-1">Nombre Completo</label>
+          <input type="text" id="edit-student-name" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-600 mb-1">RUT</label>
+          <input type="text" id="edit-student-rut" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-600 mb-1">Curso Asignado (Permite cambiar de curso si hubo error)</label>
+          <select id="edit-student-grade" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold bg-gray-50"></select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+          <button type="button" onclick="closeEditStudentModal()" class="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg shadow-sm">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
- <!-- EXCLUSIVO PARA IMPRESIÓN -->
- <div id="print-area" class="hidden print-only bg-white text-black p-4 text-xs"></div>
+  <!-- EXCLUSIVO PARA IMPRESIÓN -->
+  <div id="print-area" class="hidden print-only bg-white text-black p-4 text-xs"></div>
 
- <!-- FOOTER -->
- <footer class="bg-gray-900 text-gray-400 text-center py-6 text-xs mt-auto no-print border-t border-gray-800">
- <p>© <span class="current-school-year-text">2026</span> Escuela García Hurtado de Mendoza. Todos los derechos reservados.</p>
- <p class="mt-1">Desarrollado con Excelencia Pedagógica y Tecnológica • Osorno, Los Lagos, Chile.</p>
- </footer>
+  <!-- FOOTER -->
+  <footer class="bg-gray-900 text-gray-400 text-center py-6 text-xs mt-auto no-print border-t border-gray-800">
+    <p>© <span class="current-school-year-text">2026</span> Escuela García Hurtado de Mendoza. Todos los derechos reservados.</p>
+    <p class="mt-1">Desarrollado con Excelencia Pedagógica y Tecnológica • Osorno, Los Lagos, Chile.</p>
+  </footer>
 
- <!-- MÓDULOS JS -->
- <script src="{{ url_for('static', filename='js/config.js') }}"></script>
- <script src="{{ url_for('static', filename='js/api.js') }}"></script>
- <script src="{{ url_for('static', filename='js/students.js') }}"></script>
- <script src="{{ url_for('static', filename='js/grades.js') }}"></script>
- <script src="{{ url_for('static', filename='js/attendance.js') }}"></script>
- <script src="{{ url_for('static', filename='js/reports.js') }}"></script>
- <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <!-- MÓDULOS JS -->
+  <script src="{{ url_for('static', filename='js/config.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/students.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/grades.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/attendance.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/reports.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
