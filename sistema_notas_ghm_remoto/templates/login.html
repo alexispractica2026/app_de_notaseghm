@@ -16,24 +16,22 @@
         .pet-float {
             animation: floatPet 4s ease-in-out infinite;
         }
-        .school-bg {
-            background-image:
-                linear-gradient(135deg, rgba(15, 23, 42, 0.82) 0%, rgba(23, 37, 84, 0.76) 50%, rgba(15, 23, 42, 0.88) 100%),
-                url("{{ url_for('static', filename='img/EGHM26.jpg') }}");
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-        }
     </style>
 </head>
-<body class="relative min-h-screen school-bg bg-blue-950 flex items-center justify-center p-4 overflow-x-hidden">
+<body class="relative min-h-screen bg-blue-950 flex items-center justify-center p-4 overflow-x-hidden">
 
-    <!-- AURA DE LUZ SUTIL DETRÁS DEL CONTENEDOR -->
-    <div class="pointer-events-none fixed inset-0 backdrop-blur-[2px] bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.18)_0%,transparent_70%)]"></div>
+    <!-- FOTO DE FONDO DE LA ESCUELA -->
+    <img src="{{ url_for('static', filename='img/EGHM26.jpg') }}"
+         alt="Fachada Escuela García Hurtado de Mendoza"
+         onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src='{{ url_for('static', filename='img/EGHM26.JPG') }}';}"
+         class="pointer-events-none fixed inset-0 w-full h-full object-cover object-center z-0">
+
+    <!-- CAPA DE AURA AZUL INSTITUCIONAL SOBRE LA FOTO -->
+    <div class="pointer-events-none fixed inset-0 z-0 bg-gradient-to-br from-slate-950/75 via-blue-950/65 to-slate-950/80 backdrop-blur-[2px]"></div>
+    <div class="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.22)_0%,transparent_70%)]"></div>
 
     <!-- CONTENEDOR CENTRADO -->
-    <div class="relative w-full max-w-md flex flex-col items-center justify-center">
+    <div class="relative z-10 w-full max-w-md flex flex-col items-center justify-center">
 
         <!-- MASCOTA LEÓN POR DETRÁS DE LA TARJETA (z-0) -->
         <div class="pointer-events-none select-none z-0
