@@ -23,6 +23,10 @@ app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
 SQLITE_PATH = os.environ.get('SQLITE_PATH', 'escuela_ghm.db')
 
+# Credenciales exclusivas de Administrador
+ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'adminpagina.eghm26@daemosorno.cl').strip().lower()
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'ADMINEGHM')
+
 # Configuración API de correo HTTPS (Brevo) para evitar bloqueo de puertos SMTP en Render
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 MAIL_USER = os.environ.get('MAIL_USER', '').strip()
@@ -182,9 +186,19 @@ def send_recovery_email(to_email, full_name, code):
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'teacher_id' not in session:
+        if 'teacher_id' not in session and not session.get('is_admin'):
             if request.path.startswith('/api/'):
                 return jsonify({'status': 'error', 'message': 'No autorizado'}), 401
+            return redirect(url_for('login_page'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not session.get('is_admin'):
+            if request.path.startswith('/api/'):
+                return jsonify({'status': 'error', 'message': 'Acceso exclusivo para administrador.'}), 403
             return redirect(url_for('login_page'))
         return f(*args, **kwargs)
     return decorated_function
@@ -196,12 +210,56 @@ def index():
 
 @app.route('/login', methods=['GET'])
 def login_page():
+    if session.get('is_admin'):
+        return redirect(url_for('admin_page'))
     if 'teacher_id' in session:
         return redirect(url_for('index'))
     return render_template('login.html')
 
-@app.route('/api/register', methods=['POST'])
-def register():
+# ==========================================
+# RUTAS EXCLUSIVAS DE ADMINISTRADOR
+# ==========================================
+
+@app.route('/api/admin-login', methods=['POST'])
+def admin_login():
+    data = request.get_json() or {}
+    email = data.get('email', '').strip().lower()
+    password = data.get('password', '')
+
+    if email == ADMIN_EMAIL and password == ADMIN_PASSWORD:
+        session.clear()
+        session['is_admin'] = True
+        session['teacher_name'] = 'Administrador EGHM'
+        return jsonify({'status': 'ok', 'redirect': url_for('admin_page')})
+
+    return jsonify({'status': 'error', 'message': 'Credenciales de administrador incorrectas.'}), 401
+
+@app.route('/admin', methods=['GET'])
+@admin_required
+def admin_page():
+    return render_template('admin.html', admin_email=ADMIN_EMAIL)
+
+@app.route('/api/admin/users', methods=['GET'])
+@admin_required
+def admin_list_users():
+    db = get_db()
+    cur = db.cursor()
+    cur.execute('SELECT id, full_name, email, created_at FROM teachers ORDER BY id DESC')
+    rows = cur.fetchall()
+    users = []
+    for r in rows:
+        created = r['created_at']
+        users.append({
+            'id': r['id'],
+            'full_name': r['full_name'],
+            'email': r['email'],
+            'created_at': str(created)[:19] if created else '-'
+        })
+    return jsonify({'status': 'ok', 'users': users})
+
+@app.route('/api/admin/users', methods=['POST'])
+@admin_required
+def admin_create_user():
     data = request.get_json() or {}
     full_name = data.get('full_name', '').strip()
     email = data.get('email', '').strip().lower()
@@ -210,34 +268,46 @@ def register():
     if not full_name or not email or len(password) < 4:
         return jsonify({'status': 'error', 'message': 'Completa todos los campos (contraseña mín. 4 caracteres).'}), 400
 
+    if email == ADMIN_EMAIL:
+        return jsonify({'status': 'error', 'message': 'Ese correo pertenece a la cuenta de administrador.'}), 400
+
     db = get_db()
     cur = db.cursor()
     placeholder = '%s' if USE_POSTGRES else '?'
 
     cur.execute(f'SELECT id FROM teachers WHERE email = {placeholder}', (email,))
     if cur.fetchone():
-        return jsonify({'status': 'error', 'message': 'Este correo ya está registrado.'}), 409
+        return jsonify({'status': 'error', 'message': 'Ya existe un docente con ese correo.'}), 409
 
     pw_hash = generate_password_hash(password)
     initial_json = json.dumps(DEFAULT_STATE, ensure_ascii=False)
 
-    if USE_POSTGRES:
-        cur.execute(
-            'INSERT INTO teachers (full_name, email, password_hash, state_json) VALUES (%s, %s, %s, %s) RETURNING id',
-            (full_name, email, pw_hash, initial_json)
-        )
-        new_id = cur.fetchone()['id']
-    else:
-        cur.execute(
-            'INSERT INTO teachers (full_name, email, password_hash, state_json) VALUES (?, ?, ?, ?)',
-            (full_name, email, pw_hash, initial_json)
-        )
-        new_id = cur.lastrowid
-
+    cur.execute(
+        f'INSERT INTO teachers (full_name, email, password_hash, state_json) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder})',
+        (full_name, email, pw_hash, initial_json)
+    )
     db.commit()
-    session['teacher_id'] = new_id
-    session['teacher_name'] = full_name
-    return jsonify({'status': 'ok'})
+    return jsonify({'status': 'ok', 'message': f'Cuenta creada para {full_name}.'})
+
+@app.route('/api/admin/users/<int:user_id>', methods=['DELETE'])
+@admin_required
+def admin_delete_user(user_id):
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+
+    cur.execute(f'SELECT id, full_name FROM teachers WHERE id = {placeholder}', (user_id,))
+    user = cur.fetchone()
+    if not user:
+        return jsonify({'status': 'error', 'message': 'Usuario no encontrado.'}), 404
+
+    cur.execute(f'DELETE FROM teachers WHERE id = {placeholder}', (user_id,))
+    db.commit()
+    return jsonify({'status': 'ok', 'message': f'Cuenta de {user["full_name"]} eliminada.'})
+
+# ==========================================
+# AUTENTICACIÓN DOCENTE Y RECUPERACIÓN
+# ==========================================
 
 @app.route('/api/login', methods=['POST'])
 def login():
@@ -255,6 +325,7 @@ def login():
     if not teacher or not check_password_hash(teacher['password_hash'], password):
         return jsonify({'status': 'error', 'message': 'Correo o contraseña incorrectos.'}), 401
 
+    session.clear()
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
     return jsonify({'status': 'ok'})
@@ -331,6 +402,7 @@ def reset_password():
     )
     db.commit()
 
+    session.clear()
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
     return jsonify({'status': 'ok', 'message': 'Contraseña actualizada correctamente.'})
@@ -339,6 +411,10 @@ def reset_password():
 def logout():
     session.clear()
     return redirect(url_for('login_page'))
+
+# ==========================================
+# SINCRONIZACIÓN DE ESTADO ACADÉMICO
+# ==========================================
 
 @app.route('/api/state', methods=['GET'])
 @login_required
