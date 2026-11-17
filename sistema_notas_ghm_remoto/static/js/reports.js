@@ -53,6 +53,84 @@ function computeGeneralAverageForPeriod(studentId, period) {
     return Math.round((sum / vals.length) * 10) / 10;
 }
 
+function evaluateDecreto67Status(student, period = 'ANUAL') {
+    const numericSubjects = SUBJECTS.filter(s => s.type === 'numeric');
+    const vals = [];
+    const failedSubjects = [];
+
+    numericSubjects.forEach(subj => {
+        const v = period === 'ANUAL'
+            ? getStudentAnnualSubjectAverage(student.id, subj.id)
+            : getStudentSubjectAverage(student.id, subj.id, period);
+
+        if (v !== null && !isNaN(Number(v))) {
+            const num = Number(v);
+            vals.push(num);
+            if (num < 4.0) {
+                failedSubjects.push(subj.name);
+            }
+        }
+    });
+
+    const attStats = period === 'ANUAL'
+        ? getStudentAnnualAttendanceStats(student)
+        : getStudentSemesterAttendanceStats(student, period);
+
+    if (vals.length === 0) {
+        return {
+            hasGrades: false,
+            approved: true,
+            genAvg: null,
+            failedCount: 0,
+            failedSubjects: [],
+            attPct: attStats.pct,
+            totalAttDays: attStats.totalDays || 0,
+            reason: ''
+        };
+    }
+
+    const sum = vals.reduce((a, b) => a + b, 0);
+    const genAvg = Math.round((sum / vals.length) * 10) / 10;
+    const failedCount = failedSubjects.length;
+    const hasAttendanceRecord = (attStats.totalDays || 0) > 0;
+    const attendanceOk = !hasAttendanceRecord || attStats.pct >= 85;
+
+    let gradesOk = false;
+    let gradeReason = '';
+
+    if (failedCount === 0) {
+        gradesOk = genAvg >= 4.0;
+    } else if (failedCount === 1) {
+        gradesOk = genAvg >= 4.5;
+        if (!gradesOk) {
+            gradeReason = `1 asignatura reprobada (exige prom. ≥ 4,5; obtuvo ${genAvg.toFixed(1)})`;
+        }
+    } else if (failedCount === 2) {
+        gradesOk = genAvg >= 5.0;
+        if (!gradesOk) {
+            gradeReason = `2 asignaturas reprobadas (exige prom. ≥ 5,0; obtuvo ${genAvg.toFixed(1)})`;
+        }
+    } else {
+        gradesOk = false;
+        gradeReason = `${failedCount} asignaturas reprobadas (máx. permitido: 2)`;
+    }
+
+    const reasons = [];
+    if (!gradesOk && gradeReason) reasons.push(gradeReason);
+    if (!attendanceOk) reasons.push(`Asistencia ${attStats.pct}% (mínimo legal 85%)`);
+
+    return {
+        hasGrades: true,
+        approved: gradesOk && attendanceOk,
+        genAvg,
+        failedCount,
+        failedSubjects,
+        attPct: attStats.pct,
+        totalAttDays: attStats.totalDays || 0,
+        reason: reasons.join(' • ')
+    };
+}
+
 function buildStudentCertificateHtml(student) {
     const year = state.schoolYear || 2026;
     const gradeCode = student.grade || state.currentGrade || '1B';
@@ -110,22 +188,28 @@ function buildStudentCertificateHtml(student) {
         `;
     }).join('');
 
-    const genAvg = computeGeneralAverageForPeriod(student.id, period);
-    const attStats = period === 'ANUAL'
-        ? getStudentAnnualAttendanceStats(student)
-        : getStudentSemesterAttendanceStats(student, period);
+    const evalResult = evaluateDecreto67Status(student, period);
+    const genAvg = evalResult.genAvg;
+    const attPct = evalResult.attPct;
 
     const obsText = period === 'ANUAL'
         ? [student.attendanceObs?.S1, student.attendanceObs?.S2].filter(Boolean).join(' | ')
         : (student.attendanceObs?.[period] || '');
 
-    const approved = genAvg !== null && genAvg >= 4.0 && attStats.pct >= 85;
-    const statusText = genAvg === null
-        ? 'EN PROCESO'
-        : (approved ? 'APROBADO(A)' : 'REPROBADO(A)');
-    const statusBoxClass = genAvg === null
-        ? 'bg-amber-50 border-amber-400 text-amber-800'
-        : (approved ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'bg-red-50 border-red-500 text-red-700');
+    let statusText = 'EN PROCESO';
+    let statusBoxClass = 'bg-amber-50 border-amber-400 text-amber-800';
+
+    if (evalResult.hasGrades) {
+        if (evalResult.approved) {
+            statusText = period === 'ANUAL' ? 'PROMOVIDO(A)' : 'APROBADO(A)';
+            statusBoxClass = 'bg-emerald-50 border-emerald-500 text-emerald-800';
+        } else {
+            statusText = period === 'ANUAL'
+                ? 'REPROBADO(A) / EVALUACIÓN CONSEJO (DTO. 67)'
+                : 'EN RIESGO DE REPITENCIA (DTO. 67)';
+            statusBoxClass = 'bg-red-50 border-red-500 text-red-700';
+        }
+    }
 
     return `
         <div class="certificate-page p-2 text-xs text-gray-900 bg-white">
@@ -202,17 +286,18 @@ function buildStudentCertificateHtml(student) {
                 </div>
                 <div class="border-2 border-emerald-700 bg-emerald-50 rounded-lg px-3 py-2 font-black text-xs uppercase text-emerald-950 flex items-center justify-between">
                     <span>ASISTENCIA ACUMULADA:</span>
-                    <span class="${attStats.pct >= 85 ? 'text-emerald-700' : 'text-red-600'} text-base">${attStats.pct}%</span>
+                    <span class="${attPct >= 85 ? 'text-emerald-700' : 'text-red-600'} text-base">${attPct}%</span>
                 </div>
             </div>
 
             <p class="text-[10px] italic text-gray-600 mb-3">
-                (*) Según Reglamento Decreto Exento N° 67 de 2018, las calificaciones cualitativas (conceptos en Orientación y Religión) no influyen en el promedio general del estudiante.
+                (*) Según Reglamento Decreto Exento N° 67 de 2018: promueve con 0 ramos reprobados (≥4,0), 1 ramo reprobado con promedio general ≥4,5, o 2 ramos reprobados con promedio general ≥5,0, más asistencia ≥85%. Orientación y Religión no inciden en el promedio.
             </p>
 
             <!-- SITUACIÓN FINAL -->
             <div class="border-2 rounded-lg px-3 py-2 font-black text-xs uppercase mb-3 ${statusBoxClass}">
-                SITUACIÓN FINAL ACADÉMICA: <span class="text-sm ml-1">${statusText}</span>
+                <div>SITUACIÓN FINAL ACADÉMICA: <span class="text-sm ml-1">${statusText}</span></div>
+                ${evalResult.reason ? `<div class="text-[10px] font-semibold normal-case mt-0.5">Causal Dto. 67: ${escapeHtml(evalResult.reason)}</div>` : ''}
             </div>
 
             ${obsText ? `<div class="text-[11px] text-gray-700 mb-6 bg-gray-50 border border-gray-200 rounded p-2"><span class="font-bold text-blue-950">Observaciones:</span> ${escapeHtml(obsText)}</div>` : '<div class="mb-8"></div>'}
@@ -356,7 +441,7 @@ function exportToExcel() {
     const gradeCode = state.currentGrade || '1B';
     const period = state.currentSemester || 'S1';
 
-    const headerRow = ['N°', 'Nombre', 'RUT', ...SUBJECTS.map(s => s.name), 'Promedio General', '% Asistencia'];
+    const headerRow = ['N°', 'Nombre', 'RUT', ...SUBJECTS.map(s => s.name), 'Promedio General', '% Asistencia', 'Situación Dto. 67'];
     const csvRows = [headerRow.join(';')];
 
     filtered.forEach((st, idx) => {
@@ -368,16 +453,17 @@ function exportToExcel() {
             return subj.type === 'concept' ? val : Number(val).toFixed(1).replace('.', ',');
         });
 
-        const gen = computeGeneralAverageForPeriod(st.id, period);
-        const att = period === 'ANUAL' ? getStudentAnnualAttendanceStats(st) : getStudentSemesterAttendanceStats(st, period);
+        const ev = evaluateDecreto67Status(st, period);
+        const situacion = !ev.hasGrades ? 'En proceso' : (ev.approved ? 'Promovido/Aprobado' : `No cumple (${ev.reason})`);
 
         const row = [
             idx + 1,
             `"${st.name}"`,
             st.rut || '',
             ...subjectVals,
-            gen !== null ? gen.toFixed(1).replace('.', ',') : '',
-            `${att.pct}%`
+            ev.genAvg !== null ? ev.genAvg.toFixed(1).replace('.', ',') : '',
+            `${ev.attPct}%`,
+            `"${situacion}"`
         ];
         csvRows.push(row.join(';'));
     });
