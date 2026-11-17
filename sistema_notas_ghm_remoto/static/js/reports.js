@@ -131,37 +131,78 @@ function evaluateDecreto67Status(student, period = 'ANUAL') {
     };
 }
 
+function formatGradeCell(val, isConcept) {
+    if (val === null || val === undefined || val === '') {
+        return { text: '-', colorClass: 'text-gray-400' };
+    }
+    const text = isConcept ? val : Number(val).toFixed(1);
+    const isBad = isConcept ? val === 'I' : Number(val) < 4.0;
+    return {
+        text,
+        colorClass: isBad ? 'text-red-600 font-black' : 'text-blue-800 font-black'
+    };
+}
+
 function buildStudentCertificateHtml(student) {
     const year = state.schoolYear || 2026;
     const gradeCode = student.grade || state.currentGrade || '1B';
     const gradeLabel = GRADE_LABELS[gradeCode] || '1° Año Básico';
     const period = state.currentSemester || 'S1';
+    const isAnnual = period === 'ANUAL';
     const headTeacher = (state.headTeachers && state.headTeachers[gradeCode]) || 'Profesor(a) Jefe';
 
-    const periodTitle = period === 'ANUAL'
+    const periodTitle = isAnnual
         ? 'CERTIFICADO ANUAL DE CALIFICACIONES'
         : `CERTIFICADO DE CALIFICACIONES - ${period === 'S1' ? '1° SEMESTRE' : '2° SEMESTRE'}`;
 
-    const periodLabel = period === 'ANUAL'
+    const periodLabel = isAnnual
         ? 'Calificación Anual'
         : (period === 'S1' ? '1° Semestre' : '2° Semestre');
+
+    const tableHeadHtml = isAnnual
+        ? `
+            <tr class="bg-blue-900 text-white font-bold uppercase text-[11px]">
+                <th class="py-2 px-3 text-left border-r border-blue-700">Asignatura</th>
+                <th class="py-2 px-3 text-center border-r border-blue-700 w-28">Prom.<br>1° Sem.</th>
+                <th class="py-2 px-3 text-center border-r border-blue-700 w-28">Prom.<br>2° Sem.</th>
+                <th class="py-2 px-3 text-center bg-blue-950 text-yellow-300 w-28">Promedio<br>Final</th>
+            </tr>
+        `
+        : `
+            <tr class="bg-blue-900 text-white font-bold uppercase text-[11px]">
+                <th class="py-2 px-3 text-left border-r border-blue-700 w-56">Asignatura</th>
+                <th class="py-2 px-3 text-center border-r border-blue-700">Calificaciones Parciales</th>
+                <th class="py-2 px-3 text-center bg-blue-950 text-yellow-300 w-24">Promedio<br>Período</th>
+            </tr>
+        `;
 
     const rowsHtml = SUBJECTS.map((subj, idx) => {
         const isConcept = subj.type === 'concept';
         const s1 = getStudentSubjectAverage(student.id, subj.id, 'S1');
         const s2 = getStudentSubjectAverage(student.id, subj.id, 'S2');
         const anual = getStudentAnnualSubjectAverage(student.id, subj.id);
+        const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
 
-        const activeVal = period === 'ANUAL' ? anual : (period === 'S1' ? s1 : s2);
+        if (isAnnual) {
+            const cS1 = formatGradeCell(s1, isConcept);
+            const cS2 = formatGradeCell(s2, isConcept);
+            const cFinal = formatGradeCell(anual, isConcept);
 
-        const gS1 = (state.grades[student.id]?.S1?.[subj.id] || [])
+            return `
+                <tr class="border-b border-blue-900/20 ${rowBg}">
+                    <td class="py-1.5 px-3 text-left border-r border-blue-900/20 font-semibold text-gray-900">${subj.name}</td>
+                    <td class="py-1.5 px-3 text-center border-r border-blue-900/20 text-xs ${cS1.colorClass}">${cS1.text}</td>
+                    <td class="py-1.5 px-3 text-center border-r border-blue-900/20 text-xs ${cS2.colorClass}">${cS2.text}</td>
+                    <td class="py-1.5 px-3 text-center bg-blue-50/40 text-xs ${cFinal.colorClass}">${cFinal.text}</td>
+                </tr>
+            `;
+        }
+
+        const activeVal = period === 'S1' ? s1 : s2;
+        const partialsList = (state.grades[student.id]?.[period]?.[subj.id] || [])
             .filter(g => g !== null && g !== '')
             .map(g => isConcept ? g : Number(g).toFixed(1));
-        const gS2 = (state.grades[student.id]?.S2?.[subj.id] || [])
-            .filter(g => g !== null && g !== '')
-            .map(g => isConcept ? g : Number(g).toFixed(1));
 
-        const partialsList = period === 'ANUAL' ? [...gS1, ...gS2] : (period === 'S1' ? gS1 : gS2);
         const partialsHtml = partialsList.length > 0
             ? `<div class="flex flex-wrap justify-center gap-1">${partialsList.map(n => {
                 const isBad = isConcept ? n === 'I' : Number(n) < 4.0;
@@ -169,21 +210,13 @@ function buildStudentCertificateHtml(student) {
             }).join('')}</div>`
             : `<span class="italic text-gray-400">Sin Notas</span>`;
 
-        const fmtVal = activeVal === null || activeVal === undefined
-            ? '-'
-            : (isConcept ? activeVal : Number(activeVal).toFixed(1));
-
-        const valColor = activeVal === null || activeVal === undefined
-            ? 'text-gray-400'
-            : ((isConcept ? activeVal === 'I' : Number(activeVal) < 4.0) ? 'text-red-600 font-black' : 'text-blue-800 font-black');
-
-        const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
+        const cPeriod = formatGradeCell(activeVal, isConcept);
 
         return `
             <tr class="border-b border-blue-900/20 ${rowBg}">
                 <td class="py-1.5 px-3 text-left border-r border-blue-900/20 font-semibold text-gray-900">${subj.name}</td>
                 <td class="py-1.5 px-3 text-center border-r border-blue-900/20 text-[11px]">${partialsHtml}</td>
-                <td class="py-1.5 px-3 text-center bg-blue-50/40 text-xs ${valColor}">${fmtVal}</td>
+                <td class="py-1.5 px-3 text-center bg-blue-50/40 text-xs ${cPeriod.colorClass}">${cPeriod.text}</td>
             </tr>
         `;
     }).join('');
@@ -192,7 +225,7 @@ function buildStudentCertificateHtml(student) {
     const genAvg = evalResult.genAvg;
     const attPct = evalResult.attPct;
 
-    const obsText = period === 'ANUAL'
+    const obsText = isAnnual
         ? [student.attendanceObs?.S1, student.attendanceObs?.S2].filter(Boolean).join(' | ')
         : (student.attendanceObs?.[period] || '');
 
@@ -201,10 +234,10 @@ function buildStudentCertificateHtml(student) {
 
     if (evalResult.hasGrades) {
         if (evalResult.approved) {
-            statusText = period === 'ANUAL' ? 'PROMOVIDO(A)' : 'APROBADO(A)';
+            statusText = isAnnual ? 'PROMOVIDO(A)' : 'APROBADO(A)';
             statusBoxClass = 'bg-emerald-50 border-emerald-500 text-emerald-800';
         } else {
-            statusText = period === 'ANUAL'
+            statusText = isAnnual
                 ? 'REPROBADO(A) / EVALUACIÓN CONSEJO (DTO. 67)'
                 : 'EN RIESGO DE REPITENCIA (DTO. 67)';
             statusBoxClass = 'bg-red-50 border-red-500 text-red-700';
@@ -267,11 +300,7 @@ function buildStudentCertificateHtml(student) {
             </h3>
             <table class="w-full border border-blue-900 border-collapse mb-3 text-xs rounded overflow-hidden">
                 <thead>
-                    <tr class="bg-blue-900 text-white font-bold uppercase text-[11px]">
-                        <th class="py-2 px-3 text-left border-r border-blue-700 w-56">Asignatura</th>
-                        <th class="py-2 px-3 text-center border-r border-blue-700">Calificaciones Parciales</th>
-                        <th class="py-2 px-3 text-center bg-blue-950 text-yellow-300 w-24">Promedio<br>Período</th>
-                    </tr>
+                    ${tableHeadHtml}
                 </thead>
                 <tbody>
                     ${rowsHtml}
