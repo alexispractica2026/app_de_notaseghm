@@ -68,11 +68,13 @@ def init_db():
                     state_json TEXT NOT NULL,
                     reset_code TEXT,
                     reset_expires TIMESTAMP,
+                    must_change_password BOOLEAN DEFAULT FALSE,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
             cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS reset_code TEXT')
             cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMP')
+            cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN DEFAULT FALSE')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS school_shared_state (
                     id INTEGER PRIMARY KEY,
@@ -90,6 +92,7 @@ def init_db():
                     state_json TEXT NOT NULL,
                     reset_code TEXT,
                     reset_expires TEXT,
+                    must_change_password INTEGER DEFAULT 0,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
@@ -99,6 +102,8 @@ def init_db():
                 cur.execute('ALTER TABLE teachers ADD COLUMN reset_code TEXT')
             if 'reset_expires' not in cols:
                 cur.execute('ALTER TABLE teachers ADD COLUMN reset_expires TEXT')
+            if 'must_change_password' not in cols:
+                cur.execute('ALTER TABLE teachers ADD COLUMN must_change_password INTEGER DEFAULT 0')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS school_shared_state (
                     id INTEGER PRIMARY KEY,
@@ -190,6 +195,12 @@ def login_required(f):
             if request.path.startswith('/api/'):
                 return jsonify({'status': 'error', 'message': 'No autorizado'}), 401
             return redirect(url_for('login_page'))
+
+        if session.get('must_change_password') and request.path not in ('/cambiar-clave', '/api/first-password-change', '/logout'):
+            if request.path.startswith('/api/'):
+                return jsonify({'status': 'error', 'message': 'Debes cambiar tu contraseña inicial primero.'}), 403
+            return redirect(url_for('first_password_page'))
+
         return f(*args, **kwargs)
     return decorated_function
 
@@ -212,9 +223,54 @@ def index():
 def login_page():
     if session.get('is_admin'):
         return redirect(url_for('admin_page'))
+    if session.get('must_change_password'):
+        return redirect(url_for('first_password_page'))
     if 'teacher_id' in session:
         return redirect(url_for('index'))
     return render_template('login.html')
+
+@app.route('/cambiar-clave', methods=['GET'])
+def first_password_page():
+    if 'teacher_id' not in session:
+        return redirect(url_for('login_page'))
+    if not session.get('must_change_password'):
+        return redirect(url_for('index'))
+    return render_template('first_password.html', teacher_name=session.get('teacher_name', 'Docente'))
+
+@app.route('/api/first-password-change', methods=['POST'])
+def first_password_change():
+    if 'teacher_id' not in session:
+        return jsonify({'status': 'error', 'message': 'Sesión no válida.'}), 401
+
+    data = request.get_json() or {}
+    new_password = data.get('new_password', '')
+    confirm_password = data.get('confirm_password', '')
+
+    if len(new_password) < 4:
+        return jsonify({'status': 'error', 'message': 'La nueva contraseña debe tener al menos 4 caracteres.'}), 400
+
+    if new_password != confirm_password:
+        return jsonify({'status': 'error', 'message': 'Las contraseñas no coinciden.'}), 400
+
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+    false_val = False if USE_POSTGRES else 0
+
+    cur.execute(f'SELECT password_hash FROM teachers WHERE id = {placeholder}', (session['teacher_id'],))
+    teacher = cur.fetchone()
+    if teacher and check_password_hash(teacher['password_hash'], new_password):
+        return jsonify({'status': 'error', 'message': 'Debes elegir una contraseña distinta a la contraseña inicial.'}), 400
+
+    new_hash = generate_password_hash(new_password)
+    cur.execute(
+        f'UPDATE teachers SET password_hash = {placeholder}, must_change_password = {placeholder} WHERE id = {placeholder}',
+        (new_hash, false_val, session['teacher_id'])
+    )
+    db.commit()
+
+    session['must_change_password'] = False
+    return jsonify({'status': 'ok'})
 
 # ==========================================
 # RUTAS EXCLUSIVAS DE ADMINISTRADOR
@@ -244,7 +300,7 @@ def admin_page():
 def admin_list_users():
     db = get_db()
     cur = db.cursor()
-    cur.execute('SELECT id, full_name, email, created_at FROM teachers ORDER BY id DESC')
+    cur.execute('SELECT id, full_name, email, must_change_password, created_at FROM teachers ORDER BY id DESC')
     rows = cur.fetchall()
     users = []
     for r in rows:
@@ -253,6 +309,7 @@ def admin_list_users():
             'id': r['id'],
             'full_name': r['full_name'],
             'email': r['email'],
+            'must_change_password': bool(r['must_change_password']),
             'created_at': str(created)[:19] if created else '-'
         })
     return jsonify({'status': 'ok', 'users': users})
@@ -274,6 +331,7 @@ def admin_create_user():
     db = get_db()
     cur = db.cursor()
     placeholder = '%s' if USE_POSTGRES else '?'
+    true_val = True if USE_POSTGRES else 1
 
     cur.execute(f'SELECT id FROM teachers WHERE email = {placeholder}', (email,))
     if cur.fetchone():
@@ -283,11 +341,11 @@ def admin_create_user():
     initial_json = json.dumps(DEFAULT_STATE, ensure_ascii=False)
 
     cur.execute(
-        f'INSERT INTO teachers (full_name, email, password_hash, state_json) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder})',
-        (full_name, email, pw_hash, initial_json)
+        f'INSERT INTO teachers (full_name, email, password_hash, state_json, must_change_password) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})',
+        (full_name, email, pw_hash, initial_json, true_val)
     )
     db.commit()
-    return jsonify({'status': 'ok', 'message': f'Cuenta creada para {full_name}.'})
+    return jsonify({'status': 'ok', 'message': f'Cuenta creada para {full_name}. Se le pedirá cambiar la clave al entrar por primera vez.'})
 
 @app.route('/api/admin/users/<int:user_id>', methods=['DELETE'])
 @admin_required
@@ -325,10 +383,16 @@ def login():
     if not teacher or not check_password_hash(teacher['password_hash'], password):
         return jsonify({'status': 'error', 'message': 'Correo o contraseña incorrectos.'}), 401
 
+    must_change = bool(teacher['must_change_password'])
     session.clear()
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
-    return jsonify({'status': 'ok'})
+    session['must_change_password'] = must_change
+
+    return jsonify({
+        'status': 'ok',
+        'redirect': url_for('first_password_page') if must_change else url_for('index')
+    })
 
 @app.route('/api/forgot-password', methods=['POST'])
 def forgot_password():
@@ -380,6 +444,7 @@ def reset_password():
     db = get_db()
     cur = db.cursor()
     placeholder = '%s' if USE_POSTGRES else '?'
+    false_val = False if USE_POSTGRES else 0
 
     cur.execute(
         f'SELECT id, full_name, reset_code, reset_expires FROM teachers WHERE email = {placeholder}',
@@ -397,14 +462,15 @@ def reset_password():
 
     new_hash = generate_password_hash(new_password)
     cur.execute(
-        f'UPDATE teachers SET password_hash = {placeholder}, reset_code = NULL, reset_expires = NULL WHERE id = {placeholder}',
-        (new_hash, teacher['id'])
+        f'UPDATE teachers SET password_hash = {placeholder}, reset_code = NULL, reset_expires = NULL, must_change_password = {placeholder} WHERE id = {placeholder}',
+        (new_hash, false_val, teacher['id'])
     )
     db.commit()
 
     session.clear()
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
+    session['must_change_password'] = False
     return jsonify({'status': 'ok', 'message': 'Contraseña actualizada correctamente.'})
 
 @app.route('/logout')
