@@ -56,7 +56,7 @@
                 <h2 class="text-base font-black text-slate-900 mb-1 flex items-center gap-2">
                     <i data-lucide="user-plus" class="w-5 h-5 text-emerald-600"></i> Crear Nueva Cuenta Docente
                 </h2>
-                <p class="text-xs text-slate-500 mb-5">Crea credenciales para que un docente acceda al sistema.</p>
+                <p class="text-xs text-slate-500 mb-5">Al entrar por primera vez, el sistema pedirá al docente cambiar la clave inicial por una personal.</p>
 
                 <form onsubmit="createTeacherAccount(event)" class="space-y-4">
                     <div>
@@ -160,7 +160,12 @@
 
                 tbody.innerHTML = users.map(u => `
                     <tr class="hover:bg-slate-50 transition">
-                        <td class="px-4 py-3 font-bold text-slate-800">${escapeHtml(u.full_name)}</td>
+                        <td class="px-4 py-3">
+                            <div class="font-bold text-slate-800">${escapeHtml(u.full_name)}</div>
+                            <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${u.must_change_password ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                                ${u.must_change_password ? 'Clave inicial pendiente' : 'Clave personal activa'}
+                            </span>
+                        </td>
                         <td class="px-4 py-3 text-xs text-slate-600 font-mono">${escapeHtml(u.email)}</td>
                         <td class="px-4 py-3 text-center">
                             <button onclick="deleteUser(${u.id}, '${escapeHtml(u.full_name).replace(/'/g, "\\'")}')"
