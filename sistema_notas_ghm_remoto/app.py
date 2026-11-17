@@ -1,11 +1,10 @@
 import json
 import os
 import random
-import smtplib
 import sqlite3
+import urllib.request
+import urllib.error
 from datetime import datetime, timedelta
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -24,11 +23,9 @@ app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
 SQLITE_PATH = os.environ.get('SQLITE_PATH', 'escuela_ghm.db')
 
-# Configuración SMTP para envío de códigos al correo (Gmail u otro servidor SMTP)
-SMTP_HOST = os.environ.get('SMTP_HOST', 'smtp.gmail.com').strip()
-SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
+# Configuración API de correo HTTPS (Brevo) para evitar bloqueo de puertos SMTP en Render
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 MAIL_USER = os.environ.get('MAIL_USER', '').strip()
-MAIL_PASS = os.environ.get('MAIL_PASS', '').strip()
 
 DEFAULT_STATE = {
     'students': [],
@@ -106,7 +103,6 @@ def init_db():
                 )
             ''')
 
-        # Migra datos existentes a la base compartida si aún está vacía
         cur.execute('SELECT id FROM school_shared_state WHERE id = 1')
         if not cur.fetchone():
             initial_shared = DEFAULT_STATE
@@ -137,13 +133,8 @@ def init_db():
 init_db()
 
 def send_recovery_email(to_email, full_name, code):
-    if not MAIL_USER or not MAIL_PASS:
-        raise RuntimeError('Faltan las variables MAIL_USER y MAIL_PASS en el servidor.')
-
-    msg = MIMEMultipart('alternative')
-    msg['Subject'] = f'{code} es tu código de recuperación • Escuela García Hurtado de Mendoza'
-    msg['From'] = f'Libro de Clases GHM <{MAIL_USER}>'
-    msg['To'] = to_email
+    if not BREVO_API_KEY or not MAIL_USER:
+        raise RuntimeError('Faltan las variables BREVO_API_KEY o MAIL_USER en Render.')
 
     html_body = f"""
     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
@@ -162,13 +153,31 @@ def send_recovery_email(to_email, full_name, code):
     </div>
     """
 
-    msg.attach(MIMEText(f'Tu código de recuperación es: {code} (válido por 15 minutos).', 'plain'))
-    msg.attach(MIMEText(html_body, 'html'))
+    payload = {
+        'sender': {'name': 'Libro de Clases GHM', 'email': MAIL_USER},
+        'to': [{'email': to_email, 'name': full_name}],
+        'subject': f'{code} es tu código de recuperación • Escuela García Hurtado de Mendoza',
+        'htmlContent': html_body
+    }
 
-    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-        server.starttls()
-        server.login(MAIL_USER, MAIL_PASS)
-        server.send_message(msg)
+    req = urllib.request.Request(
+        'https://api.brevo.com/v3/smtp/email',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={
+            'accept': 'application/json',
+            'api-key': BREVO_API_KEY,
+            'content-type': 'application/json'
+        },
+        method='POST'
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status not in (200, 201, 202):
+                raise RuntimeError(f'Error HTTP {resp.status} al enviar correo.')
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode('utf-8', errors='ignore')
+        raise RuntimeError(f'Error de envío ({e.code}): {detail}')
 
 def login_required(f):
     @wraps(f)
