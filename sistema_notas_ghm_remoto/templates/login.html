@@ -20,23 +20,23 @@
 </head>
 <body class="min-h-screen bg-gradient-to-br from-blue-950 via-blue-900 to-slate-900 flex items-center justify-center p-4 overflow-x-hidden">
 
-    <!-- CONTENEDOR PRINCIPAL: LEÓN SOSTENIENDO LA TARJETA -->
-    <div class="relative flex flex-col lg:flex-row items-center justify-center max-w-4xl w-full">
+    <!-- CONTENEDOR CENTRADO -->
+    <div class="relative w-full max-w-md flex flex-col items-center justify-center">
 
-        <!-- MASCOTA LEÓN (EGHM-pet.png) -->
-        <div class="relative z-20 pointer-events-none select-none flex-shrink-0
-                    w-44 sm:w-52 -mb-8
-                    lg:w-[340px] lg:mb-0 lg:-mr-24 lg:self-end lg:translate-y-4">
+        <!-- MASCOTA LEÓN POR DETRÁS DE LA TARJETA (z-0) -->
+        <div class="pointer-events-none select-none z-0
+                    w-40 -mb-6
+                    md:w-[320px] md:mb-0 md:absolute md:-left-[235px] md:bottom-0">
             <img src="{{ url_for('static', filename='img/EGHM-pet.png') }}"
                  alt="Mascota Escuela García Hurtado de Mendoza"
                  class="w-full h-auto object-contain drop-shadow-[0_18px_24px_rgba(0,0,0,0.55)] pet-float"
                  onerror="this.style.display='none'">
         </div>
 
-        <!-- TARJETA DE ACCESO DOCENTE -->
-        <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-blue-800/30 lg:pl-6">
+        <!-- TARJETA DE ACCESO DOCENTE CENTRADA POR DELANTE (z-10) -->
+        <div class="relative z-10 w-full bg-white rounded-2xl shadow-2xl overflow-hidden border border-blue-800/30">
             <!-- ENCABEZADO INSTITUCIONAL -->
-            <div class="bg-blue-950 text-white px-6 py-6 text-center border-b-4 border-yellow-400 lg:-ml-6">
+            <div class="bg-blue-950 text-white px-6 py-6 text-center border-b-4 border-yellow-400">
                 <img src="{{ url_for('static', filename='img/garcia.png') }}"
                      alt="Insignia Escuela García Hurtado de Mendoza"
                      class="w-20 h-24 object-contain bg-white p-1.5 rounded-xl mx-auto mb-3 shadow-md"
@@ -50,7 +50,7 @@
             </div>
 
             <!-- SELECTOR DE MODO -->
-            <div class="grid grid-cols-3 bg-slate-100 border-b border-slate-200 text-xs font-bold lg:-ml-6">
+            <div class="grid grid-cols-3 bg-slate-100 border-b border-slate-200 text-xs font-bold">
                 <button type="button" id="mode-btn-login" onclick="switchAuthMode('login')"
                         class="py-3 text-blue-900 bg-white border-b-2 border-blue-900 transition">
                     Iniciar Sesión
@@ -65,7 +65,7 @@
                 </button>
             </div>
 
-            <div class="p-6 lg:pl-8">
+            <div class="p-6">
                 <!-- ALERTA DE MENSAJES -->
                 <div id="auth-alert" class="hidden mb-4 p-3 rounded-lg text-xs font-semibold border"></div>
 
