@@ -525,6 +525,17 @@ def update_state():
     db.commit()
     return jsonify({'status': 'ok'})
 
+@app.route('/health-check', methods=['GET', 'HEAD'])
+def health_check():
+    try:
+        db = get_db()
+        cur = db.cursor()
+        cur.execute('SELECT id FROM school_shared_state WHERE id = 1')
+        cur.fetchone()
+        return 'OK - Render y Supabase activos', 200
+    except Exception as e:
+        return f'Error BD: {str(e)}', 500
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=False)
