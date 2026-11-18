@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
 from werkzeug.security import generate_password_hash, check_password_hash
 
-# Soporte para PostgreSQL en la nube (Supabase / Neon / Render) con psycopg3
+# Soporte para PostgreSQL en la nube (Supabase / DigitalOcean / Render) con psycopg3
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 if DATABASE_URL.startswith('postgres://'):
     DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
@@ -21,13 +21,20 @@ if USE_POSTGRES:
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
+
+# Blindaje de seguridad para cookies de sesión y expiración automática
+app.config['SESSION_COOKIE_HTTPONLY'] = True   # Impide que scripts maliciosos lean la sesión
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'  # Protege contra ataques CSRF
+app.config['SESSION_COOKIE_SECURE'] = USE_POSTGRES  # Exige HTTPS cifrado en la nube
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=8)  # Cierra sesión tras 8 hrs de inactividad
+
 SQLITE_PATH = os.environ.get('SQLITE_PATH', 'escuela_ghm.db')
 
-# Credenciales exclusivas de Administrador
+# Credenciales exclusivas de Administrador (configurar en Environment Variables del servidor)
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'adminpagina.eghm26@daemosorno.cl').strip().lower()
 ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'ADMINEGHM')
 
-# Configuración API de correo HTTPS (Brevo) para evitar bloqueo de puertos SMTP en Render
+# Configuración API de correo HTTPS (Brevo)
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 MAIL_USER = os.environ.get('MAIL_USER', '').strip()
 
@@ -143,7 +150,7 @@ init_db()
 
 def send_recovery_email(to_email, full_name, code):
     if not BREVO_API_KEY or not MAIL_USER:
-        raise RuntimeError('Faltan las variables BREVO_API_KEY o MAIL_USER en Render.')
+        raise RuntimeError('Faltan las variables BREVO_API_KEY o MAIL_USER en el servidor.')
 
     html_body = f"""
     <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
@@ -284,6 +291,7 @@ def admin_login():
 
     if email == ADMIN_EMAIL and password == ADMIN_PASSWORD:
         session.clear()
+        session.permanent = True
         session['is_admin'] = True
         session['teacher_name'] = 'Administrador EGHM'
         return jsonify({'status': 'ok', 'redirect': url_for('admin_page')})
@@ -385,6 +393,7 @@ def login():
 
     must_change = bool(teacher['must_change_password'])
     session.clear()
+    session.permanent = True
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
     session['must_change_password'] = must_change
@@ -468,6 +477,7 @@ def reset_password():
     db.commit()
 
     session.clear()
+    session.permanent = True
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
     session['must_change_password'] = False
@@ -532,7 +542,7 @@ def health_check():
         cur = db.cursor()
         cur.execute('SELECT id FROM school_shared_state WHERE id = 1')
         cur.fetchone()
-        return 'OK - Render y Supabase activos', 200
+        return 'OK - Servidor y BD activos', 200
     except Exception as e:
         return f'Error BD: {str(e)}', 500
 
