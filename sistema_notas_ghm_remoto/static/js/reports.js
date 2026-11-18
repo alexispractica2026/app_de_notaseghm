@@ -246,7 +246,6 @@ function buildStudentCertificateHtml(student) {
 
     return `
         <div class="certificate-page p-2 text-xs text-gray-900 bg-white">
-            <!-- ENCABEZADO OFICIAL CON LOGO -->
             <div class="flex items-center justify-between border-b-4 border-yellow-400 bg-gradient-to-r from-blue-950 via-blue-900 to-blue-800 text-white rounded-t-lg px-4 py-3 mb-4 shadow-xs">
                 <div class="flex items-center gap-3.5">
                     <img src="/static/img/garcia.png" alt="Insignia Escuela García Hurtado de Mendoza" class="w-16 h-20 object-contain bg-white p-1 rounded-md shadow-sm" onerror="this.style.display='none'">
@@ -262,17 +261,14 @@ function buildStudentCertificateHtml(student) {
                 </div>
             </div>
 
-            <!-- TÍTULO -->
             <div class="text-center mb-3">
                 <h2 class="inline-block font-black text-base uppercase tracking-wide text-blue-950 border-b-2 border-yellow-400 pb-0.5">${periodTitle}</h2>
             </div>
 
-            <!-- DECRETO MINISTERIAL -->
             <div class="border-l-4 border-blue-800 bg-blue-50/70 p-2.5 mb-4 text-[10px] leading-relaxed text-gray-800 text-justify rounded-r">
                 RECONOCIDO OFICIALMENTE POR EL MINISTERIO DE EDUCACIÓN DE LA REPÚBLICA DE CHILE SEGÚN Res.Rec. Oficial/doc Traspaso N° 9965 del año 1981 ROL BASE DE DATOS N° 7337 - 7 OTORGA EL PRESENTE CERTIFICADO DE CALIFICACIONES ANUALES Y SITUACION FINAL A DON(A) <strong class="text-blue-950 uppercase">${escapeHtml(student.name)}</strong> RUN: <strong class="text-blue-950">${escapeHtml(student.rut || 'Sin registro')}</strong> DEL CURSO <strong class="text-blue-950 uppercase">${gradeLabel}</strong> DE ENSEÑANZA BÁSICA DE ACUERDO AL PLAN Y PROGRAMAS DE ESTUDIOS APROBADOS POR DECRETO O RESOL. EXENTA N° 2960 DEL AÑO 2012 Y REGLAMENTO DE EVALUACION Y PROMOCION DTO.EXENTO N°67 DE 2018.
             </div>
 
-            <!-- DATOS DEL ESTUDIANTE -->
             <div class="grid grid-cols-2 gap-x-6 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 text-xs">
                 <div class="border-b border-dotted border-slate-300 pb-1">
                     <span class="font-bold text-blue-950">Estudiante:</span> <span class="uppercase font-semibold">${escapeHtml(student.name)}</span>
@@ -294,20 +290,14 @@ function buildStudentCertificateHtml(student) {
                 </div>
             </div>
 
-            <!-- TABLA DE CALIFICACIONES -->
             <h3 class="font-extrabold text-xs text-blue-950 uppercase tracking-wide mb-1.5 flex items-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-yellow-400 inline-block"></span> Calificaciones de Plan de Estudios
             </h3>
             <table class="w-full border border-blue-900 border-collapse mb-3 text-xs rounded overflow-hidden">
-                <thead>
-                    ${tableHeadHtml}
-                </thead>
-                <tbody>
-                    ${rowsHtml}
-                </tbody>
+                <thead>${tableHeadHtml}</thead>
+                <tbody>${rowsHtml}</tbody>
             </table>
 
-            <!-- RESUMEN PROMEDIO Y ASISTENCIA -->
             <div class="grid grid-cols-2 gap-3 mb-2">
                 <div class="border-2 border-blue-900 bg-blue-50 rounded-lg px-3 py-2 font-black text-xs uppercase text-blue-950 flex items-center justify-between">
                     <span>PROMEDIO GENERAL PLANILLA (*):</span>
@@ -323,7 +313,6 @@ function buildStudentCertificateHtml(student) {
                 (*) Según Reglamento Decreto Exento N° 67 de 2018: promueve con 0 ramos reprobados (≥4,0), 1 ramo reprobado con promedio general ≥4,5, o 2 ramos reprobados con promedio general ≥5,0, más asistencia ≥85%. Orientación y Religión no inciden en el promedio.
             </p>
 
-            <!-- SITUACIÓN FINAL -->
             <div class="border-2 rounded-lg px-3 py-2 font-black text-xs uppercase mb-3 ${statusBoxClass}">
                 <div>SITUACIÓN FINAL ACADÉMICA: <span class="text-sm ml-1">${statusText}</span></div>
                 ${evalResult.reason ? `<div class="text-[10px] font-semibold normal-case mt-0.5">Causal Dto. 67: ${escapeHtml(evalResult.reason)}</div>` : ''}
@@ -331,7 +320,6 @@ function buildStudentCertificateHtml(student) {
 
             ${obsText ? `<div class="text-[11px] text-gray-700 mb-6 bg-gray-50 border border-gray-200 rounded p-2"><span class="font-bold text-blue-950">Observaciones:</span> ${escapeHtml(obsText)}</div>` : '<div class="mb-8"></div>'}
 
-            <!-- FIRMAS -->
             <div class="grid grid-cols-2 gap-12 pt-8 text-center text-[11px]">
                 <div>
                     <div class="border-t-2 border-blue-950 pt-1 font-bold text-blue-950">${escapeHtml(headTeacher)}</div>
@@ -505,6 +493,283 @@ function exportToExcel() {
     a.click();
     URL.revokeObjectURL(url);
     showToast('Planilla CSV descargada.', 'success');
+}
+
+// ==========================================
+// EXPORTACIÓN SIGE MINEDUC (EX4.txt y EX5.txt)
+// ==========================================
+
+const SIGE_SUBJECT_LIST = [
+    { id: 'lenguaje', label: 'Lenguaje y Com. / Lengua y Lit.', type: 'numeric' },
+    { id: 'mapuzugun', label: 'Lengua Indígena (Mapuzugun)', type: 'numeric' },
+    { id: 'matematica', label: 'Matemática', type: 'numeric' },
+    { id: 'ingles', label: 'Idioma Extranjero: Inglés', type: 'numeric' },
+    { id: 'historia', label: 'Historia, Geografía y Cs. Soc.', type: 'numeric' },
+    { id: 'ciencias', label: 'Ciencias Naturales', type: 'numeric' },
+    { id: 'artes', label: 'Artes Visuales', type: 'numeric' },
+    { id: 'musica', label: 'Música', type: 'numeric' },
+    { id: 'edfisica', label: 'Educación Física y Salud', type: 'numeric' },
+    { id: 'tecnologia', label: 'Tecnología', type: 'numeric' },
+    { id: 'orientacion', label: 'Orientación (Concepto)', type: 'concept' },
+    { id: 'religion', label: 'Religión (Concepto)', type: 'concept' }
+];
+
+function parseSigeRut(rutStr) {
+    if (!rutStr) return null;
+    const clean = String(rutStr).replace(/\./g, '').replace(/\s+/g, '').toUpperCase();
+    if (!clean) return null;
+
+    let body = '';
+    let dv = '';
+
+    if (clean.includes('-')) {
+        const parts = clean.split('-');
+        body = parts[0].replace(/\D/g, '');
+        dv = (parts[1] || '').slice(0, 1);
+    } else if (clean.length >= 2) {
+        body = clean.slice(0, -1).replace(/\D/g, '');
+        dv = clean.slice(-1);
+    }
+
+    if (!body || !dv) return null;
+    return { body, dv };
+}
+
+function getSigeExportConfigAndStudents() {
+    const scope = document.getElementById('sige-export-scope')?.value || 'CURRENT';
+    const letter = (document.getElementById('sige-course-letter')?.value || 'A').trim().toUpperCase() || 'A';
+    const year = state.schoolYear || 2026;
+    const currentGrade = state.currentGrade || '1B';
+
+    let list = [];
+    if (scope === 'ALL') {
+        const gradeOrder = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '8B'];
+        gradeOrder.forEach(g => {
+            const inGrade = (state.students || [])
+                .filter(s => (s.grade || '1B') === g)
+                .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+            list.push(...inGrade);
+        });
+    } else {
+        list = getFilteredStudents();
+    }
+
+    return { scope, letter, year, currentGrade, students: list };
+}
+
+function triggerTxtDownload(lines, filename) {
+    const content = lines.join('\r\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function openSigeEx4Modal() {
+    const cfg = getSigeExportConfigAndStudents();
+    if (cfg.students.length === 0) {
+        showToast('No hay estudiantes para generar EX4.txt.', 'error');
+        return;
+    }
+
+    const modal = document.getElementById('sige-ex4-modal');
+    const planInput = document.getElementById('sige-modal-plan-code');
+    const grid = document.getElementById('sige-modal-subjects-grid');
+    const badge = document.getElementById('sige-modal-target-badge');
+    if (!modal || !planInput || !grid) return;
+
+    const gradeLabel = GRADE_LABELS[cfg.currentGrade] || '1° Año Básico';
+    if (badge) {
+        badge.textContent = cfg.scope === 'ALL'
+            ? `Toda la escuela (${cfg.year})`
+            : `${gradeLabel} ${cfg.letter} (${cfg.year})`;
+    }
+
+    // Siempre limpio e ingreso 100% manual en cada apertura
+    planInput.value = '';
+    grid.innerHTML = SIGE_SUBJECT_LIST.map(subj => `
+        <div class="flex items-center justify-between gap-2 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5">
+            <label for="sige-subj-code-${subj.id}" class="text-xs font-semibold text-gray-800 truncate" title="${subj.label}">
+                ${subj.label}
+            </label>
+            <input
+                type="text"
+                id="sige-subj-code-${subj.id}"
+                data-subject-id="${subj.id}"
+                value=""
+                autocomplete="off"
+                placeholder="Código"
+                class="w-24 px-2 py-1 border border-gray-300 rounded text-xs font-mono font-bold text-center text-blue-900 focus:ring-2 focus:ring-amber-500 focus:outline-none shrink-0"
+            >
+        </div>
+    `).join('');
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    setTimeout(() => planInput.focus(), 50);
+}
+
+function closeSigeEx4Modal() {
+    const modal = document.getElementById('sige-ex4-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function clearSigeEx4Inputs() {
+    const planInput = document.getElementById('sige-modal-plan-code');
+    if (planInput) planInput.value = '';
+    SIGE_SUBJECT_LIST.forEach(subj => {
+        const el = document.getElementById(`sige-subj-code-${subj.id}`);
+        if (el) el.value = '';
+    });
+    if (planInput) planInput.focus();
+}
+
+function generateAndDownloadSigeEx4(event) {
+    event.preventDefault();
+
+    const planCode = (document.getElementById('sige-modal-plan-code')?.value || '').trim();
+    if (!planCode) {
+        showToast('Debes ingresar el Código de Plan de Estudios.', 'error');
+        return;
+    }
+
+    const activeSubjects = [];
+    SIGE_SUBJECT_LIST.forEach(subj => {
+        const rawCode = (document.getElementById(`sige-subj-code-${subj.id}`)?.value || '').trim();
+        if (rawCode !== '') {
+            activeSubjects.push({ ...subj, code: rawCode });
+        }
+    });
+
+    if (activeSubjects.length === 0) {
+        showToast('Debes ingresar el código de al menos una asignatura.', 'error');
+        return;
+    }
+
+    const cfg = getSigeExportConfigAndStudents();
+    const lines = [];
+    const missingRut = [];
+
+    cfg.students.forEach(st => {
+        const rutParts = parseSigeRut(st.rut);
+        if (!rutParts) {
+            missingRut.push(st.name);
+            return;
+        }
+
+        const gradoNum = String(st.grade || '1B').replace(/\D/g, '') || '1';
+
+        activeSubjects.forEach(subj => {
+            const anual = getStudentAnnualSubjectAverage(st.id, subj.id);
+            let numCol = '';
+            let conceptCol = '';
+
+            if (subj.type === 'concept') {
+                conceptCol = anual || 'B';
+            } else {
+                const val = anual !== null && !isNaN(Number(anual)) ? Number(anual) : 4.0;
+                numCol = Number.isInteger(val) ? String(val) : val.toFixed(1);
+            }
+
+            const row = [
+                '4',
+                '7337',
+                '7',
+                '110',
+                gradoNum,
+                cfg.letter,
+                String(cfg.year),
+                rutParts.body,
+                rutParts.dv,
+                planCode,
+                planCode,
+                subj.code,
+                numCol,
+                conceptCol
+            ];
+            lines.push(row.join('\t'));
+        });
+    });
+
+    if (lines.length === 0) {
+        showToast('Ningún estudiante tiene RUT válido para exportar a SIGE.', 'error');
+        return;
+    }
+
+    const suffix = cfg.scope === 'ALL' ? 'TODOS' : `${cfg.currentGrade.replace('B', '')}${cfg.letter}`;
+    triggerTxtDownload(lines, `EX4_${cfg.year}_${suffix}.txt`);
+    closeSigeEx4Modal();
+
+    if (missingRut.length > 0) {
+        showToast(`EX4.txt descargado (${missingRut.length} alumno(s) omitido(s) por no tener RUT).`, 'info');
+    } else {
+        showToast(`Archivo EX4_${cfg.year}_${suffix}.txt descargado para SIGE.`, 'success');
+    }
+}
+
+function downloadSigeEx5() {
+    const cfg = getSigeExportConfigAndStudents();
+    if (cfg.students.length === 0) {
+        showToast('No hay estudiantes para generar EX5.txt.', 'error');
+        return;
+    }
+
+    const lines = [];
+    const missingRut = [];
+
+    cfg.students.forEach(st => {
+        const rutParts = parseSigeRut(st.rut);
+        if (!rutParts) {
+            missingRut.push(st.name);
+            return;
+        }
+
+        const gradoNum = String(st.grade || '1B').replace(/\D/g, '') || '1';
+        const evalRes = evaluateDecreto67Status(st, 'ANUAL');
+
+        const avgVal = evalRes.genAvg !== null ? Number(evalRes.genAvg) : 4.0;
+        const avgStr = Number.isInteger(avgVal) ? String(avgVal) : avgVal.toFixed(1);
+        const attStr = String(Math.round(evalRes.attPct ?? 100));
+        const statusFlag = evalRes.approved ? 'P' : 'R';
+
+        const row = [
+            '5',
+            '7337',
+            '7',
+            '110',
+            gradoNum,
+            cfg.letter,
+            String(cfg.year),
+            rutParts.body,
+            rutParts.dv,
+            avgStr,
+            attStr,
+            '',
+            statusFlag,
+            '1'
+        ];
+        lines.push(row.join('\t'));
+    });
+
+    if (lines.length === 0) {
+        showToast('Ningún estudiante tiene RUT válido para exportar a SIGE.', 'error');
+        return;
+    }
+
+    const suffix = cfg.scope === 'ALL' ? 'TODOS' : `${cfg.currentGrade.replace('B', '')}${cfg.letter}`;
+    triggerTxtDownload(lines, `EX5_${cfg.year}_${suffix}.txt`);
+
+    if (missingRut.length > 0) {
+        showToast(`EX5.txt descargado (${missingRut.length} alumno(s) omitido(s) por no tener RUT).`, 'info');
+    } else {
+        showToast(`Archivo EX5_${cfg.year}_${suffix}.txt descargado para SIGE.`, 'success');
+    }
 }
 
 function downloadBackup() {
