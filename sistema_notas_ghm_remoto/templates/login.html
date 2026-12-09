@@ -97,10 +97,15 @@
                                 ¿Olvidaste tu contraseña?
                             </button>
                         </div>
-                        <div class="relative">
+                        <div class="relative mb-2">
                             <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
                             <input type="password" id="login-password" required placeholder="••••••••"
                                    class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                        </div>
+                        <!-- NUEVA CASILLA PARA VER CONTRASEÑA -->
+                        <div class="flex items-center">
+                            <input type="checkbox" id="toggleLoginPassword" class="w-3.5 h-3.5 text-blue-700 border-slate-300 rounded focus:ring-blue-700 cursor-pointer">
+                            <label for="toggleLoginPassword" class="ml-2 text-xs text-slate-600 cursor-pointer select-none">Mostrar contraseña</label>
                         </div>
                     </div>
                     <button type="submit"
@@ -316,6 +321,12 @@
                 showAuthAlert(data.message || 'No se pudo cambiar la contraseña.');
             }
         }
+
+        // --- SCRIPT NUEVO PARA MOSTRAR/OCULTAR LA CONTRASEÑA ---
+        document.getElementById('toggleLoginPassword').addEventListener('change', function () {
+            const passInput = document.getElementById('login-password');
+            passInput.type = this.checked ? 'text' : 'password';
+        });
     </script>
 </body>
 </html>
