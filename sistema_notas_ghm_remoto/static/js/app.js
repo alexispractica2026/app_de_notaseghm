@@ -321,7 +321,15 @@ function renderAll() {
 
     const headInput = document.getElementById('global-head-teacher');
     if (headInput) {
-        headInput.value = (state.headTeachers && state.headTeachers[gradeCode]) || '';
+        const loggedUser = document.getElementById('header-teacher-badge')?.textContent?.trim() || '';
+        const savedTeacher = (state.headTeachers && state.headTeachers[gradeCode]) || '';
+        const finalTeacher = savedTeacher || loggedUser;
+
+        if (!savedTeacher && loggedUser) {
+            if (!state.headTeachers) state.headTeachers = {};
+            state.headTeachers[gradeCode] = loggedUser;
+        }
+        headInput.value = finalTeacher;
     }
 
     renderStudentsList();
