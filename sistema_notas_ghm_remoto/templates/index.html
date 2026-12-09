@@ -8,7 +8,6 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/garcia.png') }}">
-  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
   <style>
     @media print {
@@ -76,9 +75,9 @@
         <button onclick="triggerManualPromotion()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-emerald-500 shadow-sm" title="Promover alumnos al siguiente año escolar">
           <i data-lucide="graduation-cap" class="w-4 h-4 text-yellow-300"></i> Promover Año
         </button>
-        <button type="button" onclick="installOrDownloadDesktopApp()" class="bg-indigo-700 hover:bg-indigo-600 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-indigo-400 shadow-sm" title="Instalar o descargar acceso de escritorio">
+        <a href="https://github.com/alexispractica2026/app_de_notaseghm/releases/download/1.0.0/SistemaCalificacionesGHM.exe" class="bg-indigo-700 hover:bg-indigo-600 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-indigo-400 shadow-sm" title="Descargar aplicación de escritorio para Windows (.exe)">
           <i data-lucide="monitor-down" class="w-4 h-4 text-yellow-300"></i> App Escritorio
-        </button>
+        </a>
         <button onclick="loadDemoData()" class="bg-blue-700 hover:bg-blue-600 text-xs px-3 py-2 rounded-lg font-medium transition flex items-center gap-1.5 border border-blue-500 shadow-sm" title="Cargar alumnos de ejemplo">
           <i data-lucide="sparkles" class="w-4 h-4 text-yellow-300"></i> Cargar Demo
         </button>
