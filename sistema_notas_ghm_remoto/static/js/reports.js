@@ -6,6 +6,7 @@ function populateReportStudentSelector() {
 
     if (filtered.length === 0) {
         sel.innerHTML = `<option value="">-- Sin estudiantes en este curso --</option>`;
+        updateStatusToggleUI(null);
         return;
     }
 
@@ -13,6 +14,70 @@ function populateReportStudentSelector() {
     if (filtered.some(s => s.id === prevVal)) {
         sel.value = prevVal;
     }
+
+    const activeStudent = state.students.find(s => s.id === sel.value);
+    updateStatusToggleUI(activeStudent);
+}
+
+function getStudentManualStatus(student, period) {
+    if (!student || !student.manualPromotionStatus) return 'AUTO';
+    return student.manualPromotionStatus[period] || 'AUTO';
+}
+
+function updateStatusToggleUI(student) {
+    const period = state.currentSemester || 'S1';
+    const currentStatus = getStudentManualStatus(student, period);
+
+    const btnAuto = document.getElementById('status-toggle-auto');
+    const btnApproved = document.getElementById('status-toggle-approved');
+    const btnFailed = document.getElementById('status-toggle-failed');
+    if (!btnAuto || !btnApproved || !btnFailed) return;
+
+    const inactiveClass = 'px-2.5 py-1.5 text-xs font-bold rounded-md transition text-gray-700 hover:bg-white';
+    btnAuto.className = currentStatus === 'AUTO'
+        ? 'px-2.5 py-1.5 text-xs font-bold rounded-md transition bg-blue-900 text-white shadow-2xs'
+        : inactiveClass;
+    btnApproved.className = currentStatus === 'APPROVED'
+        ? 'px-2.5 py-1.5 text-xs font-bold rounded-md transition bg-emerald-600 text-white shadow-2xs'
+        : inactiveClass;
+    btnFailed.className = currentStatus === 'FAILED'
+        ? 'px-2.5 py-1.5 text-xs font-bold rounded-md transition bg-red-600 text-white shadow-2xs'
+        : inactiveClass;
+}
+
+function setStudentManualStatus(newStatus) {
+    const sel = document.getElementById('student-report-selector');
+    if (!sel || !sel.value) {
+        showToast('Selecciona un estudiante primero.', 'error');
+        return;
+    }
+
+    const student = state.students.find(s => s.id === sel.value);
+    if (!student) return;
+
+    const period = state.currentSemester || 'S1';
+    pushHistorySnapshot();
+
+    if (!student.manualPromotionStatus) {
+        student.manualPromotionStatus = {};
+    }
+
+    if (newStatus === 'AUTO') {
+        delete student.manualPromotionStatus[period];
+    } else {
+        student.manualPromotionStatus[period] = newStatus;
+    }
+
+    updateStatusToggleUI(student);
+    syncState();
+    generateReport();
+
+    const labelMap = {
+        AUTO: 'Automático (Decreto 67)',
+        APPROVED: 'Aprobado (Manual)',
+        FAILED: 'Reprobado (Manual)'
+    };
+    showToast(`Situación fijada en: ${labelMap[newStatus] || newStatus}`, 'success');
 }
 
 function getStudentAnnualSubjectAverage(studentId, subjectId) {
@@ -76,16 +141,21 @@ function evaluateDecreto67Status(student, period = 'ANUAL') {
         ? getStudentAnnualAttendanceStats(student)
         : getStudentSemesterAttendanceStats(student, period);
 
+    const manualOverride = getStudentManualStatus(student, period);
+
     if (vals.length === 0) {
         return {
-            hasGrades: false,
-            approved: true,
+            hasGrades: manualOverride !== 'AUTO',
+            approved: manualOverride === 'FAILED' ? false : true,
+            manualOverride,
             genAvg: null,
             failedCount: 0,
             failedSubjects: [],
             attPct: attStats.pct,
             totalAttDays: attStats.totalDays || 0,
-            reason: ''
+            reason: manualOverride === 'APPROVED'
+                ? 'Aprobado por resolución docente / Consejo de Profesores'
+                : (manualOverride === 'FAILED' ? 'Reprobado por resolución docente / Consejo de Profesores' : '')
         };
     }
 
@@ -119,15 +189,29 @@ function evaluateDecreto67Status(student, period = 'ANUAL') {
     if (!gradesOk && gradeReason) reasons.push(gradeReason);
     if (!attendanceOk) reasons.push(`Asistencia ${attStats.pct}% (mínimo legal 85%)`);
 
+    let finalApproved = gradesOk && attendanceOk;
+    let finalReason = reasons.join(' • ');
+
+    if (manualOverride === 'APPROVED') {
+        finalApproved = true;
+        finalReason = 'Aprobado por resolución docente / Consejo de Profesores';
+    } else if (manualOverride === 'FAILED') {
+        finalApproved = false;
+        finalReason = finalReason
+            ? `${finalReason} • Reprobado por resolución docente`
+            : 'Reprobado por resolución docente / Consejo de Profesores';
+    }
+
     return {
         hasGrades: true,
-        approved: gradesOk && attendanceOk,
+        approved: finalApproved,
+        manualOverride,
         genAvg,
         failedCount,
         failedSubjects,
         attPct: attStats.pct,
         totalAttDays: attStats.totalDays || 0,
-        reason: reasons.join(' • ')
+        reason: finalReason
     };
 }
 
@@ -238,8 +322,8 @@ function buildStudentCertificateHtml(student) {
             statusBoxClass = 'bg-emerald-50 border-emerald-500 text-emerald-800';
         } else {
             statusText = isAnnual
-                ? 'REPROBADO(A) / EVALUACIÓN CONSEJO (DTO. 67)'
-                : 'EN RIESGO DE REPITENCIA (DTO. 67)';
+                ? 'REPROBADO(A)'
+                : 'REPROBADO(A)';
             statusBoxClass = 'bg-red-50 border-red-500 text-red-700';
         }
     }
@@ -315,7 +399,7 @@ function buildStudentCertificateHtml(student) {
 
             <div class="border-2 rounded-lg px-3 py-2 font-black text-xs uppercase mb-3 ${statusBoxClass}">
                 <div>SITUACIÓN FINAL ACADÉMICA: <span class="text-sm ml-1">${statusText}</span></div>
-                ${evalResult.reason ? `<div class="text-[10px] font-semibold normal-case mt-0.5">Causal Dto. 67: ${escapeHtml(evalResult.reason)}</div>` : ''}
+                ${evalResult.reason ? `<div class="text-[10px] font-semibold normal-case mt-0.5">Observación Dto. 67: ${escapeHtml(evalResult.reason)}</div>` : ''}
             </div>
 
             ${obsText ? `<div class="text-[11px] text-gray-700 mb-6 bg-gray-50 border border-gray-200 rounded p-2"><span class="font-bold text-blue-950">Observaciones:</span> ${escapeHtml(obsText)}</div>` : '<div class="mb-8"></div>'}
@@ -340,6 +424,8 @@ function generateReport() {
     if (!view || !sel) return;
 
     const student = state.students.find(s => s.id === sel.value);
+    updateStatusToggleUI(student);
+
     if (!student) {
         view.innerHTML = `<p class="text-center text-gray-400 py-10">Selecciona un estudiante para visualizar su informe.</p>`;
         return;
@@ -399,8 +485,21 @@ function printCourseActa() {
             return `<td class="border border-gray-300 px-1 py-1 text-center text-[10px] ${bad ? 'text-red-600 font-bold' : ''}">${disp}</td>`;
         }).join('');
 
-        const gen = computeGeneralAverageForPeriod(st.id, period);
-        const att = period === 'ANUAL' ? getStudentAnnualAttendanceStats(st) : getStudentSemesterAttendanceStats(st, period);
+        const evalRes = evaluateDecreto67Status(st, period);
+        const gen = evalRes.genAvg;
+        const attPct = evalRes.attPct;
+
+        let sitLabel = '-';
+        let sitClass = 'text-gray-500';
+        if (evalRes.hasGrades) {
+            if (evalRes.approved) {
+                sitLabel = period === 'ANUAL' ? 'PROM.' : 'APROB.';
+                sitClass = 'text-emerald-700 font-black';
+            } else {
+                sitLabel = 'REPROB.';
+                sitClass = 'text-red-600 font-black';
+            }
+        }
 
         return `
             <tr class="${i % 2 === 1 ? 'bg-slate-50' : 'bg-white'}">
@@ -408,7 +507,8 @@ function printCourseActa() {
                 <td class="border border-gray-300 px-2 py-1 text-left text-[10px] font-semibold uppercase">${escapeHtml(st.name)}</td>
                 ${cells}
                 <td class="border border-gray-300 px-1 py-1 text-center text-[10px] font-black bg-blue-50 text-blue-900">${gen !== null ? gen.toFixed(1) : '-'}</td>
-                <td class="border border-gray-300 px-1 py-1 text-center text-[10px] font-bold ${att.pct < 85 ? 'text-red-600' : 'text-emerald-700'}">${att.pct}%</td>
+                <td class="border border-gray-300 px-1 py-1 text-center text-[10px] font-bold ${attPct < 85 ? 'text-red-600' : 'text-emerald-700'}">${attPct}%</td>
+                <td class="border border-gray-300 px-1 py-1 text-center text-[9px] ${sitClass}">${sitLabel}</td>
             </tr>
         `;
     }).join('');
@@ -437,6 +537,7 @@ function printCourseActa() {
                         ${headers}
                         <th class="border border-blue-800 px-1 py-1.5 text-[9px] bg-blue-950 text-yellow-300">PROM</th>
                         <th class="border border-blue-800 px-1 py-1.5 text-[9px] bg-blue-950 text-yellow-300">ASIST</th>
+                        <th class="border border-blue-800 px-1 py-1.5 text-[9px] bg-blue-950 text-yellow-300">SITUACIÓN</th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>
@@ -471,7 +572,7 @@ function exportToExcel() {
         });
 
         const ev = evaluateDecreto67Status(st, period);
-        const situacion = !ev.hasGrades ? 'En proceso' : (ev.approved ? 'Promovido/Aprobado' : `No cumple (${ev.reason})`);
+        const situacion = !ev.hasGrades ? 'En proceso' : (ev.approved ? 'Promovido/Aprobado' : `Reprobado (${ev.reason})`);
 
         const row = [
             idx + 1,
