@@ -103,7 +103,7 @@ function checkStudentDecreto67InBucket(student, prevBucket) {
     state.students = prevBucket.students || [];
     state.grades = prevBucket.grades || {};
 
-    let result = { approved: true, reason: '' };
+    let result = { approved: true, genAvg: null, attPct: 100, reason: '' };
     try {
         if (typeof evaluateDecreto67Status === 'function') {
             result = evaluateDecreto67Status(student, 'ANUAL');
@@ -117,10 +117,23 @@ function checkStudentDecreto67InBucket(student, prevBucket) {
     return result;
 }
 
-function promoteStudentsFromPreviousYear(prevYear, targetYear) {
+// ==========================================
+// MODAL DE PROMOCIÓN INTERACTIVA POR ALUMNO
+// ==========================================
+
+let __promoModalState = {
+    prevYear: 2025,
+    targetYear: 2026,
+    items: [] // { student, key, evalRes, approved, alreadyProcessed }
+};
+
+function openPromotionModal(prevYear, targetYear, defaultScope = 'CURRENT') {
+    saveActiveYearToBucket();
     const prevBucket = state.yearsData?.[String(prevYear)];
+
     if (!prevBucket || !Array.isArray(prevBucket.students) || prevBucket.students.length === 0) {
-        return { promoted: 0, repeated: 0, graduated: 0 };
+        showToast(`No hay estudiantes registrados en el año ${prevYear} para promover a ${targetYear}.`, 'error');
+        return;
     }
 
     if (!state.yearsData[String(targetYear)]) {
@@ -138,52 +151,220 @@ function promoteStudentsFromPreviousYear(prevYear, targetYear) {
         )
     );
 
-    // Evaluamos primero a todos según Decreto 67
-    const evaluations = [];
-    const nonCompliantList = [];
+    const gradeOrder = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '8B'];
+    const sortedPrevStudents = [...prevBucket.students].sort((a, b) => {
+        const ga = gradeOrder.indexOf(a.grade || '1B');
+        const gb = gradeOrder.indexOf(b.grade || '1B');
+        if (ga !== gb) return ga - gb;
+        return a.name.localeCompare(b.name, 'es');
+    });
 
-    prevBucket.students.forEach(st => {
+    const items = sortedPrevStudents.map(st => {
         const key = (st.rut && st.rut.trim())
             ? `rut:${st.rut.trim().toLowerCase()}`
             : `name:${st.name.trim().toLowerCase()}`;
-        if (existingKeys.has(key)) return;
-
         const evalRes = checkStudentDecreto67InBucket(st, prevBucket);
-        evaluations.push({ student: st, key, evalRes });
-        if (!evalRes.approved) {
-            nonCompliantList.push(`• ${st.name} (${GRADE_LABELS[st.grade] || st.grade}): ${evalRes.reason}`);
-        }
+        return {
+            student: st,
+            key,
+            evalRes,
+            approved: Boolean(evalRes.approved),
+            alreadyProcessed: existingKeys.has(key)
+        };
     });
 
-    // Si hay alumnos que no cumplen Decreto 67, preguntar resolución del Consejo de Profesores
-    let promoteNonCompliantByCouncil = false;
-    if (nonCompliantList.length > 0) {
-        const preview = nonCompliantList.slice(0, 8).join('\n') + (nonCompliantList.length > 8 ? `\n... y ${nonCompliantList.length - 8} más.` : '');
-        promoteNonCompliantByCouncil = confirm(
-            `⚠️ REGLAS DE PROMOCIÓN DECRETO 67 (${prevYear}):\n\n` +
-            `Los siguientes ${nonCompliantList.length} estudiante(s) NO cumplen los requisitos mínimos (0 ramos rojos; 1 ramo rojo con prom ≥4.5; 2 ramos rojos con prom ≥5.0; asistencia ≥85%):\n\n` +
-            `${preview}\n\n` +
-            `• Presiona [ACEPTAR] si el Consejo de Profesores aprobó promoverlos excepcionalmente.\n` +
-            `• Presiona [CANCELAR] para que REPITAN en su mismo curso en ${targetYear}.`
-        );
+    __promoModalState = { prevYear, targetYear, items };
+
+    const titleEl = document.getElementById('promo-years-title');
+    if (titleEl) titleEl.textContent = `${prevYear} → ${targetYear}`;
+
+    const prevLabel = document.getElementById('promo-prev-year-label');
+    if (prevLabel) prevLabel.textContent = prevYear;
+
+    const colPrev = document.getElementById('promo-col-prev-year');
+    if (colPrev) colPrev.textContent = prevYear;
+
+    document.querySelectorAll('.promo-target-year-text').forEach(el => {
+        el.textContent = targetYear;
+    });
+
+    const filterSel = document.getElementById('promo-grade-filter');
+    if (filterSel) {
+        const currentGradeLabel = GRADE_LABELS[state.currentGrade || '1B'] || 'Curso activo';
+        filterSel.options[0].textContent = `Curso activo (${currentGradeLabel})`;
+        filterSel.value = defaultScope;
     }
+
+    renderPromotionModalList();
+
+    const modal = document.getElementById('promotion-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function closePromotionModal() {
+    const modal = document.getElementById('promotion-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function getFilteredPromotionItems() {
+    const filterVal = document.getElementById('promo-grade-filter')?.value || 'CURRENT';
+    const activeGrade = state.currentGrade || '1B';
+
+    return __promoModalState.items.filter(item => {
+        const stGrade = item.student.grade || '1B';
+        if (filterVal === 'ALL') return true;
+        if (filterVal === 'CURRENT') return stGrade === activeGrade;
+        return stGrade === filterVal;
+    });
+}
+
+function togglePromotionStudentDecision(idx, approvedVal) {
+    if (__promoModalState.items[idx]) {
+        __promoModalState.items[idx].approved = approvedVal;
+        renderPromotionModalList();
+    }
+}
+
+function setAllPromotionDecisions(approvedVal) {
+    const visibleItems = getFilteredPromotionItems();
+    visibleItems.forEach(item => {
+        if (!item.alreadyProcessed) {
+            item.approved = approvedVal;
+        }
+    });
+    renderPromotionModalList();
+}
+
+function renderPromotionModalList() {
+    const tbody = document.getElementById('promo-students-tbody');
+    const summaryEl = document.getElementById('promo-summary-text');
+    if (!tbody) return;
+
+    const { targetYear } = __promoModalState;
+    const visibleItems = getFilteredPromotionItems();
+
+    if (visibleItems.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6" class="px-4 py-8 text-center text-gray-500">
+                    No hay estudiantes registrados en este curso del año ${__promoModalState.prevYear}.
+                </td>
+            </tr>
+        `;
+        if (summaryEl) summaryEl.textContent = '0 estudiantes en selección';
+        return;
+    }
+
+    let countApprove = 0;
+    let countRepeat = 0;
+    let countGrad = 0;
+
+    tbody.innerHTML = visibleItems.map((item, visibleIdx) => {
+        const globalIdx = __promoModalState.items.indexOf(item);
+        const st = item.student;
+        const origGrade = st.grade || '1B';
+        const origLabel = GRADE_LABELS[origGrade] || origGrade;
+
+        let destText = '';
+        let destBadgeClass = '';
+
+        if (item.alreadyProcessed) {
+            destText = 'Ya registrado en ' + targetYear;
+            destBadgeClass = 'bg-gray-100 text-gray-500';
+        } else if (!item.approved) {
+            destText = `Repite en ${origLabel}`;
+            destBadgeClass = 'bg-red-100 text-red-800 border border-red-200';
+            countRepeat++;
+        } else {
+            const nextCode = NEXT_GRADE_MAP[origGrade];
+            if (!nextCode) {
+                destText = 'Egresa de 8° Básico';
+                destBadgeClass = 'bg-purple-100 text-purple-800 border border-purple-200';
+                countGrad++;
+            } else {
+                destText = `Pasa a ${GRADE_LABELS[nextCode] || nextCode}`;
+                destBadgeClass = 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+                countApprove++;
+            }
+        }
+
+        const avgTxt = item.evalRes.genAvg !== null ? Number(item.evalRes.genAvg).toFixed(1) : '-';
+        const attTxt = `${item.evalRes.attPct ?? 100}%`;
+
+        const controlsHtml = item.alreadyProcessed
+            ? `<span class="text-[11px] font-semibold text-gray-400 italic">Procesado</span>`
+            : `
+                <div class="inline-flex rounded-lg border border-gray-300 bg-gray-100 p-0.5" role="group">
+                    <button type="button" onclick="togglePromotionStudentDecision(${globalIdx}, true)"
+                        class="px-2 py-1 text-[11px] font-bold rounded-md transition ${item.approved ? 'bg-emerald-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-white'}">
+                        Aprobar
+                    </button>
+                    <button type="button" onclick="togglePromotionStudentDecision(${globalIdx}, false)"
+                        class="px-2 py-1 text-[11px] font-bold rounded-md transition ${!item.approved ? 'bg-red-600 text-white shadow-2xs' : 'text-gray-600 hover:bg-white'}">
+                        Desaprobar
+                    </button>
+                </div>
+            `;
+
+        return `
+            <tr class="${visibleIdx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}">
+                <td class="px-3 py-2 text-center font-bold text-gray-500">${visibleIdx + 1}</td>
+                <td class="px-3 py-2 font-semibold text-gray-900 uppercase">${escapeHtml(st.name)}</td>
+                <td class="px-3 py-2 text-center font-bold text-blue-900">${origLabel}</td>
+                <td class="px-3 py-2 text-center text-gray-600">${avgTxt} • ${attTxt}</td>
+                <td class="px-3 py-2 text-center">${controlsHtml}</td>
+                <td class="px-3 py-2 text-center">
+                    <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${destBadgeClass}">
+                        ${destText}
+                    </span>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (summaryEl) {
+        summaryEl.textContent = `A procesar: ${countApprove} promueven • ${countRepeat} repiten mismo curso • ${countGrad} egresan`;
+    }
+}
+
+function confirmPromotionModal() {
+    const { prevYear, targetYear } = __promoModalState;
+    const visibleItems = getFilteredPromotionItems();
+    const pendingItems = visibleItems.filter(item => !item.alreadyProcessed);
+
+    if (pendingItems.length === 0) {
+        showToast(`Todos los alumnos seleccionados ya estaban registrados en ${targetYear}.`, 'info');
+        closePromotionModal();
+        return;
+    }
+
+    pushHistorySnapshot();
+
+    const prevBucket = state.yearsData?.[String(prevYear)] || {};
+    const targetBucket = state.yearsData[String(targetYear)];
 
     let promoted = 0;
     let repeated = 0;
     let graduated = 0;
 
-    evaluations.forEach(({ student: st, key, evalRes }, idx) => {
-        const passes = evalRes.approved || promoteNonCompliantByCouncil;
+    pendingItems.forEach((item, idx) => {
+        const st = item.student;
         let destGrade = null;
 
-        if (!passes) {
+        if (!item.approved) {
             destGrade = st.grade;
             repeated++;
         } else {
             destGrade = NEXT_GRADE_MAP[st.grade];
             if (!destGrade) {
                 graduated++;
-                return; // 8° Básico aprobado egresa
+                return;
             }
             promoted++;
         }
@@ -198,49 +379,25 @@ function promoteStudentsFromPreviousYear(prevYear, targetYear) {
             attendanceObs: { S1: '', S2: '' }
         });
         targetBucket.grades[newId] = { S1: {}, S2: {} };
-        existingKeys.add(key);
     });
 
     if (!targetBucket.headTeachers || Object.keys(targetBucket.headTeachers).length === 0) {
         targetBucket.headTeachers = { ...(prevBucket.headTeachers || {}) };
     }
 
-    return { promoted, repeated, graduated };
+    loadYearFromBucket(targetYear);
+    syncState();
+    renderAll();
+    closePromotionModal();
+
+    showToast(`Promoción ${prevYear}→${targetYear}: ${promoted} promovidos, ${repeated} repiten curso, ${graduated} egresados.`, 'success');
 }
 
 function triggerManualPromotion() {
     saveActiveYearToBucket();
     const targetYear = Number(state.schoolYear || 2026);
     const prevYear = targetYear - 1;
-    const prevBucket = state.yearsData?.[String(prevYear)];
-
-    if (!prevBucket || !Array.isArray(prevBucket.students) || prevBucket.students.length === 0) {
-        showToast(`No hay estudiantes registrados en el año ${prevYear} para promover a ${targetYear}.`, 'error');
-        return;
-    }
-
-    const ok = confirm(
-        `¿Promover alumnos desde ${prevYear} hacia ${targetYear} aplicando Decreto 67?\n\n` +
-        `• 0 ramos rojos → Promueve\n` +
-        `• 1 ramo rojo → Promueve solo con prom. general ≥ 4,5\n` +
-        `• 2 ramos rojos → Promueve solo con prom. general ≥ 5,0\n` +
-        `• ≥ 3 ramos rojos o < 85% asistencia → Repitencia / Evaluación Consejo\n` +
-        `• 8° Básico aprobado egresa.`
-    );
-    if (!ok) return;
-
-    pushHistorySnapshot();
-    const res = promoteStudentsFromPreviousYear(prevYear, targetYear);
-    loadYearFromBucket(targetYear);
-    syncState();
-    renderAll();
-
-    const totalMoved = res.promoted + res.repeated;
-    if (totalMoved === 0 && res.graduated === 0) {
-        showToast(`Todos los alumnos de ${prevYear} ya estaban procesados en ${targetYear}.`, 'info');
-    } else {
-        showToast(`Promoción ${prevYear}→${targetYear}: ${res.promoted} promovidos, ${res.repeated} repitentes, ${res.graduated} egresados.`, 'success');
-    }
+    openPromotionModal(prevYear, targetYear, 'CURRENT');
 }
 
 function changeSchoolYear(newYear) {
@@ -262,22 +419,6 @@ function changeSchoolYear(newYear) {
     const targetHasStudents = targetBucket && Array.isArray(targetBucket.students) && targetBucket.students.length > 0;
     const prevHasStudents = prevBucket && Array.isArray(prevBucket.students) && prevBucket.students.length > 0;
 
-    if (!targetHasStudents && prevHasStudents) {
-        const quierePromover = confirm(
-            `Estás pasando al Año Escolar ${parsed} (desde ${prevYear}).\n\n` +
-            `¿Deseas aplicar la promoción Decreto 67 a los ${prevBucket.students.length} alumnos de ${prevYear}?\n` +
-            `• 0 ramos rojos: promueve.\n` +
-            `• 1 ramo rojo: exige prom. general ≥ 4,5.\n` +
-            `• 2 ramos rojos: exige prom. general ≥ 5,0.\n` +
-            `• Asistencia mínima: 85% (8° Básico aprobado egresa).`
-        );
-        if (quierePromover) {
-            pushHistorySnapshot();
-            const res = promoteStudentsFromPreviousYear(prevYear, parsed);
-            showToast(`Promoción lista: ${res.promoted} promovidos, ${res.repeated} repitentes, ${res.graduated} egresados.`, 'success');
-        }
-    }
-
     state.schoolYear = parsed;
     loadYearFromBucket(parsed);
 
@@ -291,6 +432,10 @@ function changeSchoolYear(newYear) {
     syncState();
     renderAll();
     showToast(`Año escolar activo: ${parsed}.`, 'info');
+
+    if (!targetHasStudents && prevHasStudents) {
+        openPromotionModal(prevYear, parsed, 'CURRENT');
+    }
 }
 
 function renderAll() {
@@ -319,17 +464,19 @@ function renderAll() {
         if (el) el.value = state.currentSubject || 'lenguaje';
     });
 
-    const headInput = document.getElementById('global-head-teacher');
-    if (headInput) {
+    const headSelect = document.getElementById('global-head-teacher');
+    if (headSelect) {
         const loggedUser = document.getElementById('header-teacher-badge')?.textContent?.trim() || '';
         const savedTeacher = (state.headTeachers && state.headTeachers[gradeCode]) || '';
-        const finalTeacher = savedTeacher || loggedUser;
+        const availableOptions = Array.from(headSelect.options).map(opt => opt.value);
 
-        if (!savedTeacher && loggedUser) {
+        if (savedTeacher && availableOptions.includes(savedTeacher)) {
+            headSelect.value = savedTeacher;
+        } else if (loggedUser && availableOptions.includes(loggedUser)) {
+            headSelect.value = loggedUser;
             if (!state.headTeachers) state.headTeachers = {};
             state.headTeachers[gradeCode] = loggedUser;
         }
-        headInput.value = finalTeacher;
     }
 
     renderStudentsList();
