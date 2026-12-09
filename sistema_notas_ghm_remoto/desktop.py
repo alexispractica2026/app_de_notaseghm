@@ -15,22 +15,20 @@ def create_windows_shortcuts():
     try:
         exe_path = os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__)
         work_dir = os.path.dirname(exe_path)
-        desktop_dir = os.path.join(os.path.expanduser('~'), 'Desktop')
-        if not os.path.isdir(desktop_dir):
-            desktop_dir = os.path.join(os.environ.get('USERPROFILE', ''), 'Desktop')
 
-        shortcut_path = os.path.join(desktop_dir, 'Sistema Calificaciones GHM.lnk')
-        if os.path.exists(shortcut_path):
-            return
-
+        # Usa SpecialFolders("Desktop") de Windows para detectar el Escritorio real (incluso con OneDrive)
         ps_script = (
             f'$ws = New-Object -ComObject WScript.Shell; '
-            f'$s = $ws.CreateShortcut("{shortcut_path}"); '
+            f'$desktop = $ws.SpecialFolders("Desktop"); '
+            f'$lnk = Join-Path $desktop "Sistema Calificaciones GHM.lnk"; '
+            f'if (-not (Test-Path $lnk)) {{ '
+            f'$s = $ws.CreateShortcut($lnk); '
             f'$s.TargetPath = "{exe_path}"; '
             f'$s.WorkingDirectory = "{work_dir}"; '
             f'$s.IconLocation = "{exe_path},0"; '
             f'$s.Description = "Sistema de Calificaciones - Escuela García Hurtado de Mendoza"; '
-            f'$s.Save()'
+            f'$s.Save() '
+            f'}}'
         )
         subprocess.run(
             ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps_script],
