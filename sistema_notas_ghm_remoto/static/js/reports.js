@@ -7,6 +7,7 @@ function populateReportStudentSelector() {
     if (filtered.length === 0) {
         sel.innerHTML = `<option value="">-- Sin estudiantes en este curso --</option>`;
         updateStatusToggleUI(null);
+        syncReportObservationInput(null);
         return;
     }
 
@@ -17,6 +18,61 @@ function populateReportStudentSelector() {
 
     const activeStudent = state.students.find(s => s.id === sel.value);
     updateStatusToggleUI(activeStudent);
+    syncReportObservationInput(activeStudent);
+}
+
+function getStudentReportObservation(student, period) {
+    if (!student || !student.reportObs) return '';
+    return student.reportObs[period] || '';
+}
+
+function syncReportObservationInput(student) {
+    const obsInput = document.getElementById('student-report-obs-input');
+    if (!obsInput) return;
+
+    if (!student) {
+        obsInput.value = '';
+        obsInput.disabled = true;
+        return;
+    }
+
+    obsInput.disabled = false;
+    const period = state.currentSemester || 'S1';
+    const currentText = getStudentReportObservation(student, period);
+    if (obsInput.value !== currentText) {
+        obsInput.value = currentText;
+    }
+}
+
+let __reportObsSaveTimer = null;
+
+function updateStudentReportObservation(value) {
+    const sel = document.getElementById('student-report-selector');
+    if (!sel || !sel.value) return;
+
+    const student = state.students.find(s => s.id === sel.value);
+    if (!student) return;
+
+    const period = state.currentSemester || 'S1';
+    if (!student.reportObs) {
+        student.reportObs = {};
+    }
+
+    if (value.trim() === '') {
+        delete student.reportObs[period];
+    } else {
+        student.reportObs[period] = value;
+    }
+
+    const view = document.getElementById('report-view');
+    if (view) {
+        view.innerHTML = buildStudentCertificateHtml(student);
+    }
+
+    clearTimeout(__reportObsSaveTimer);
+    __reportObsSaveTimer = setTimeout(() => {
+        syncState();
+    }, 500);
 }
 
 function getStudentManualStatus(student, period) {
@@ -309,9 +365,10 @@ function buildStudentCertificateHtml(student) {
     const genAvg = evalResult.genAvg;
     const attPct = evalResult.attPct;
 
-    const obsText = isAnnual
-        ? [student.attendanceObs?.S1, student.attendanceObs?.S2].filter(Boolean).join(' | ')
-        : (student.attendanceObs?.[period] || '');
+    const obsText = getStudentReportObservation(student, period).trim();
+    const obsHtmlBlock = obsText
+        ? `<div class="text-[11px] text-gray-700 mb-6 bg-gray-50 border border-gray-200 rounded p-2 whitespace-pre-line"><span class="font-bold text-blue-950">Observaciones:</span> ${escapeHtml(obsText)}</div>`
+        : '<div class="mb-8"></div>';
 
     let statusText = 'EN PROCESO';
     let statusBoxClass = 'bg-amber-50 border-amber-400 text-amber-800';
@@ -321,9 +378,7 @@ function buildStudentCertificateHtml(student) {
             statusText = isAnnual ? 'PROMOVIDO(A)' : 'APROBADO(A)';
             statusBoxClass = 'bg-emerald-50 border-emerald-500 text-emerald-800';
         } else {
-            statusText = isAnnual
-                ? 'REPROBADO(A)'
-                : 'REPROBADO(A)';
+            statusText = 'REPROBADO(A)';
             statusBoxClass = 'bg-red-50 border-red-500 text-red-700';
         }
     }
@@ -402,7 +457,7 @@ function buildStudentCertificateHtml(student) {
                 ${evalResult.reason ? `<div class="text-[10px] font-semibold normal-case mt-0.5">Observación Dto. 67: ${escapeHtml(evalResult.reason)}</div>` : ''}
             </div>
 
-            ${obsText ? `<div class="text-[11px] text-gray-700 mb-6 bg-gray-50 border border-gray-200 rounded p-2"><span class="font-bold text-blue-950">Observaciones:</span> ${escapeHtml(obsText)}</div>` : '<div class="mb-8"></div>'}
+            ${obsHtmlBlock}
 
             <div class="grid grid-cols-2 gap-12 pt-8 text-center text-[11px]">
                 <div>
@@ -425,6 +480,7 @@ function generateReport() {
 
     const student = state.students.find(s => s.id === sel.value);
     updateStatusToggleUI(student);
+    syncReportObservationInput(student);
 
     if (!student) {
         view.innerHTML = `<p class="text-center text-gray-400 py-10">Selecciona un estudiante para visualizar su informe.</p>`;
