@@ -95,13 +95,13 @@ function updateCourseHeadTeacher(teacherName) {
     showToast('Profesor(a) Jefe actualizado.', 'success');
 }
 
-function checkStudentDecreto67InBucket(student, prevBucket) {
+function checkStudentDecreto67InBucket(student, sourceBucket) {
     const originalStudents = state.students;
     const originalGrades = state.grades;
     const originalYear = state.schoolYear;
 
-    state.students = prevBucket.students || [];
-    state.grades = prevBucket.grades || {};
+    state.students = sourceBucket.students || [];
+    state.grades = sourceBucket.grades || {};
 
     let result = { approved: true, genAvg: null, attPct: 100, reason: '' };
     try {
@@ -122,17 +122,17 @@ function checkStudentDecreto67InBucket(student, prevBucket) {
 // ==========================================
 
 let __promoModalState = {
-    prevYear: 2025,
-    targetYear: 2026,
+    sourceYear: 2026,
+    targetYear: 2027,
     items: [] // { student, key, evalRes, approved, alreadyProcessed }
 };
 
-function openPromotionModal(prevYear, targetYear, defaultScope = 'CURRENT') {
+function openPromotionModal(sourceYear, targetYear, defaultScope = 'CURRENT') {
     saveActiveYearToBucket();
-    const prevBucket = state.yearsData?.[String(prevYear)];
+    const sourceBucket = state.yearsData?.[String(sourceYear)];
 
-    if (!prevBucket || !Array.isArray(prevBucket.students) || prevBucket.students.length === 0) {
-        showToast(`No hay estudiantes registrados en el año ${prevYear} para promover a ${targetYear}.`, 'error');
+    if (!sourceBucket || !Array.isArray(sourceBucket.students) || sourceBucket.students.length === 0) {
+        showToast(`No hay estudiantes registrados en el año ${sourceYear} para promover a ${targetYear}.`, 'error');
         return;
     }
 
@@ -152,18 +152,18 @@ function openPromotionModal(prevYear, targetYear, defaultScope = 'CURRENT') {
     );
 
     const gradeOrder = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '8B'];
-    const sortedPrevStudents = [...prevBucket.students].sort((a, b) => {
+    const sortedSourceStudents = [...sourceBucket.students].sort((a, b) => {
         const ga = gradeOrder.indexOf(a.grade || '1B');
         const gb = gradeOrder.indexOf(b.grade || '1B');
         if (ga !== gb) return ga - gb;
         return a.name.localeCompare(b.name, 'es');
     });
 
-    const items = sortedPrevStudents.map(st => {
+    const items = sortedSourceStudents.map(st => {
         const key = (st.rut && st.rut.trim())
             ? `rut:${st.rut.trim().toLowerCase()}`
             : `name:${st.name.trim().toLowerCase()}`;
-        const evalRes = checkStudentDecreto67InBucket(st, prevBucket);
+        const evalRes = checkStudentDecreto67InBucket(st, sourceBucket);
         return {
             student: st,
             key,
@@ -173,16 +173,16 @@ function openPromotionModal(prevYear, targetYear, defaultScope = 'CURRENT') {
         };
     });
 
-    __promoModalState = { prevYear, targetYear, items };
+    __promoModalState = { sourceYear, targetYear, items };
 
     const titleEl = document.getElementById('promo-years-title');
-    if (titleEl) titleEl.textContent = `${prevYear} → ${targetYear}`;
+    if (titleEl) titleEl.textContent = `${sourceYear} → ${targetYear}`;
 
     const prevLabel = document.getElementById('promo-prev-year-label');
-    if (prevLabel) prevLabel.textContent = prevYear;
+    if (prevLabel) prevLabel.textContent = sourceYear;
 
     const colPrev = document.getElementById('promo-col-prev-year');
-    if (colPrev) colPrev.textContent = prevYear;
+    if (colPrev) colPrev.textContent = sourceYear;
 
     document.querySelectorAll('.promo-target-year-text').forEach(el => {
         el.textContent = targetYear;
@@ -246,14 +246,14 @@ function renderPromotionModalList() {
     const summaryEl = document.getElementById('promo-summary-text');
     if (!tbody) return;
 
-    const { targetYear } = __promoModalState;
+    const { sourceYear, targetYear } = __promoModalState;
     const visibleItems = getFilteredPromotionItems();
 
     if (visibleItems.length === 0) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="6" class="px-4 py-8 text-center text-gray-500">
-                    No hay estudiantes registrados en este curso del año ${__promoModalState.prevYear}.
+                    No hay estudiantes registrados en este curso del año ${sourceYear}.
                 </td>
             </tr>
         `;
@@ -334,7 +334,7 @@ function renderPromotionModalList() {
 }
 
 function confirmPromotionModal() {
-    const { prevYear, targetYear } = __promoModalState;
+    const { sourceYear, targetYear } = __promoModalState;
     const visibleItems = getFilteredPromotionItems();
     const pendingItems = visibleItems.filter(item => !item.alreadyProcessed);
 
@@ -346,7 +346,7 @@ function confirmPromotionModal() {
 
     pushHistorySnapshot();
 
-    const prevBucket = state.yearsData?.[String(prevYear)] || {};
+    const sourceBucket = state.yearsData?.[String(sourceYear)] || {};
     const targetBucket = state.yearsData[String(targetYear)];
 
     let promoted = 0;
@@ -382,7 +382,15 @@ function confirmPromotionModal() {
     });
 
     if (!targetBucket.headTeachers || Object.keys(targetBucket.headTeachers).length === 0) {
-        targetBucket.headTeachers = { ...(prevBucket.headTeachers || {}) };
+        targetBucket.headTeachers = { ...(sourceBucket.headTeachers || {}) };
+    }
+
+    state.schoolYear = targetYear;
+    if (state.currentAttendanceMonth && state.currentAttendanceMonth.includes('-')) {
+        const monthPart = state.currentAttendanceMonth.split('-')[1] || '03';
+        state.currentAttendanceMonth = `${targetYear}-${monthPart}`;
+    } else {
+        state.currentAttendanceMonth = `${targetYear}-03`;
     }
 
     loadYearFromBucket(targetYear);
@@ -390,14 +398,14 @@ function confirmPromotionModal() {
     renderAll();
     closePromotionModal();
 
-    showToast(`Promoción ${prevYear}→${targetYear}: ${promoted} promovidos, ${repeated} repiten curso, ${graduated} egresados.`, 'success');
+    showToast(`Promoción ${sourceYear}→${targetYear}: ${promoted} promovidos, ${repeated} repiten curso, ${graduated} egresados.`, 'success');
 }
 
 function triggerManualPromotion() {
     saveActiveYearToBucket();
-    const targetYear = Number(state.schoolYear || 2026);
-    const prevYear = targetYear - 1;
-    openPromotionModal(prevYear, targetYear, 'CURRENT');
+    const sourceYear = Number(state.schoolYear || 2026);
+    const targetYear = sourceYear + 1;
+    openPromotionModal(sourceYear, targetYear, 'CURRENT');
 }
 
 function changeSchoolYear(newYear) {
