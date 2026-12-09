@@ -63,7 +63,7 @@ function getStudentSemesterAttendanceStats(student, semester) {
         const belongsToSem = (sem === 'S1') ? (mNum >= 3 && mNum <= 7) : (mNum >= 8 && mNum <= 12);
         if (!belongsToSem) return;
 
-        if (status === 'P' || status === 'J') {
+        if (status === 'P') {
             total++;
             present++;
         } else if (status === 'A') {
@@ -173,9 +173,6 @@ function renderAttendanceTable() {
             } else if (val === 'A') {
                 badgeClass = 'bg-red-100 text-red-700 font-black';
                 text = 'A';
-            } else if (val === 'J') {
-                badgeClass = 'bg-amber-100 text-amber-800 font-black';
-                text = 'J';
             }
 
             return `
@@ -204,7 +201,7 @@ function cycleAttendanceCell(studentId, dateIso) {
     if (!st) return;
     if (!st.attendanceCalendar) st.attendanceCalendar = {};
 
-    const order = ['', 'P', 'A', 'J'];
+    const order = ['', 'P', 'A'];
     const curr = st.attendanceCalendar[dateIso] || '';
     const next = order[(order.indexOf(curr) + 1) % order.length];
 
