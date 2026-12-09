@@ -224,7 +224,14 @@ def admin_required(f):
 @app.route('/')
 @login_required
 def index():
-    return render_template('index.html', teacher_name=session.get('teacher_name', 'Docente'))
+    db = get_db()
+    cur = db.cursor()
+    cur.execute('SELECT full_name FROM teachers ORDER BY full_name ASC')
+    teachers_list = [r['full_name'] for r in cur.fetchall()]
+    current_teacher = session.get('teacher_name', 'Docente')
+    if current_teacher and current_teacher not in teachers_list:
+        teachers_list.insert(0, current_teacher)
+    return render_template('index.html', teacher_name=current_teacher, teachers=teachers_list)
 
 @app.route('/login', methods=['GET'])
 def login_page():
