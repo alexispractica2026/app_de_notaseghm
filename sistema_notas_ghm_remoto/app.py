@@ -6,7 +6,7 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timedelta
 from functools import wraps
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
 from werkzeug.security import generate_password_hash, check_password_hash
 
 # Soporte para PostgreSQL en la nube (Supabase / DigitalOcean / Render) con psycopg3
@@ -232,6 +232,23 @@ def index():
     if current_teacher and current_teacher not in teachers_list:
         teachers_list.insert(0, current_teacher)
     return render_template('index.html', teacher_name=current_teacher, teachers=teachers_list)
+
+@app.route('/descargar-app-escritorio')
+@login_required
+def descargar_app_escritorio():
+    app_url = request.host_url.rstrip('/')
+    bat_content = f"""@echo off
+title Sistema de Calificaciones - Escuela Garcia Hurtado de Mendoza
+start "" msedge --app="{app_url}" || start "" chrome --app="{app_url}" || start "" "{app_url}"
+exit
+"""
+    return Response(
+        bat_content,
+        mimetype='application/octet-stream',
+        headers={
+            'Content-Disposition': 'attachment; filename=Calificaciones_GHM_Escritorio.bat'
+        }
+    )
 
 @app.route('/login', methods=['GET'])
 def login_page():
