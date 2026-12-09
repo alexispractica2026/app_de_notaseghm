@@ -75,6 +75,9 @@
         <button onclick="triggerManualPromotion()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-emerald-500 shadow-sm" title="Promover alumnos del año anterior al año activo">
           <i data-lucide="graduation-cap" class="w-4 h-4 text-yellow-300"></i> Promover Año
         </button>
+        <a href="{{ url_for('static', filename='downloads/SistemaCalificacionesGHM-Setup.exe') }}" download class="bg-indigo-700 hover:bg-indigo-600 text-white text-xs px-3 py-2 rounded-lg font-bold transition flex items-center gap-1.5 border border-indigo-400 shadow-sm" title="Descargar instalador de la aplicación de escritorio">
+          <i data-lucide="monitor-down" class="w-4 h-4 text-yellow-300"></i> App Escritorio
+        </a>
         <button onclick="loadDemoData()" class="bg-blue-700 hover:bg-blue-600 text-xs px-3 py-2 rounded-lg font-medium transition flex items-center gap-1.5 border border-blue-500 shadow-sm" title="Cargar alumnos de ejemplo">
           <i data-lucide="sparkles" class="w-4 h-4 text-yellow-300"></i> Cargar Demo
         </button>
