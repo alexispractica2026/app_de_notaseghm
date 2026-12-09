@@ -1,14 +1,44 @@
 import os
+import sys
+import subprocess
 import threading
 import time
 import socket
 import webview
 
-# Si quieres que la app de escritorio se conecte a la misma BD de la nube,
-# puedes definir aquí tu DATABASE_URL de Supabase/Render (o dejarlo vacío para usar SQLite local)
-# os.environ['DATABASE_URL'] = 'postgresql://usuario:clave@host:5432/postgres'
-
 from app import app
+
+
+def create_windows_shortcuts():
+    if sys.platform != 'win32':
+        return
+    try:
+        exe_path = os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__)
+        work_dir = os.path.dirname(exe_path)
+        desktop_dir = os.path.join(os.path.expanduser('~'), 'Desktop')
+        if not os.path.isdir(desktop_dir):
+            desktop_dir = os.path.join(os.environ.get('USERPROFILE', ''), 'Desktop')
+
+        shortcut_path = os.path.join(desktop_dir, 'Sistema Calificaciones GHM.lnk')
+        if os.path.exists(shortcut_path):
+            return
+
+        ps_script = (
+            f'$ws = New-Object -ComObject WScript.Shell; '
+            f'$s = $ws.CreateShortcut("{shortcut_path}"); '
+            f'$s.TargetPath = "{exe_path}"; '
+            f'$s.WorkingDirectory = "{work_dir}"; '
+            f'$s.IconLocation = "{exe_path},0"; '
+            f'$s.Description = "Sistema de Calificaciones - Escuela García Hurtado de Mendoza"; '
+            f'$s.Save()'
+        )
+        subprocess.run(
+            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps_script],
+            creationflags=0x08000000,
+            check=False
+        )
+    except Exception:
+        pass
 
 
 def get_free_port():
@@ -22,11 +52,11 @@ def start_flask(port):
 
 
 if __name__ == '__main__':
+    create_windows_shortcuts()
     port = get_free_port()
     server_thread = threading.Thread(target=start_flask, args=(port,), daemon=True)
     server_thread.start()
 
-    # Espera breve a que Flask esté listo
     time.sleep(1.0)
 
     webview.create_window(
