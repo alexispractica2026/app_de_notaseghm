@@ -1,3 +1,25 @@
+let __deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    __deferredInstallPrompt = e;
+});
+
+async function installOrDownloadDesktopApp() {
+    if (__deferredInstallPrompt) {
+        __deferredInstallPrompt.prompt();
+        const { outcome } = await __deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+            showToast('Aplicación instalada en tu escritorio.', 'success');
+        }
+        __deferredInstallPrompt = null;
+        return;
+    }
+
+    window.location.href = '/descargar-app-escritorio';
+    showToast('Descargando lanzador de escritorio (Calificaciones_GHM_Escritorio.bat)...', 'info');
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     const workspaceSection = document.querySelector('main section');
     if (workspaceSection) {
