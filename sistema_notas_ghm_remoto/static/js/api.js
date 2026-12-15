@@ -7,6 +7,9 @@ function normalizeState() {
     if (!state.currentSubject) state.currentSubject = 'lenguaje';
     if (!state.currentSemester) state.currentSemester = 'S1';
     if (!state.currentAttendanceMonth) state.currentAttendanceMonth = `${state.schoolYear}-03`;
+    if (!Array.isArray(state.assignedSubjects) || state.assignedSubjects.length === 0) {
+        state.assignedSubjects = ['ALL'];
+    }
     if (!state.yearsData || typeof state.yearsData !== 'object') state.yearsData = {};
 
     const yKey = String(state.schoolYear);
@@ -35,6 +38,13 @@ async function fetchInitialState() {
         console.warn('Cargando estado local por defecto:', e);
     }
     normalizeState();
+
+    // Si el docente solo tiene asignaturas específicas, selecciona la primera automáticamente
+    if (Array.isArray(state.assignedSubjects) && !state.assignedSubjects.includes('ALL') && state.assignedSubjects.length > 0) {
+        if (!state.assignedSubjects.includes(state.currentSubject)) {
+            state.currentSubject = state.assignedSubjects[0];
+        }
+    }
 }
 
 function setSaveStatus(status) {
@@ -64,6 +74,14 @@ function syncState() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(state)
             });
+            if (res.status === 403) {
+                const errData = await res.json().catch(() => ({}));
+                showToast(errData.message || 'No tienes permiso para modificar esta asignatura.', 'error');
+                setSaveStatus('error');
+                await fetchInitialState();
+                renderAll();
+                return;
+            }
             setSaveStatus(res.ok ? 'saved' : 'error');
         } catch (e) {
             setSaveStatus('error');
