@@ -1,0 +1,21 @@
+
+name: Actualizar servidor de notas
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Actualizar código
+        run: |
+          cd /home/alumno/app_de_notaseghm
+          git pull origin main
+
+      - name: Reiniciar aplicación
+        run: |
+          sudo systemctl restart escuela
