@@ -35,6 +35,7 @@ function renderGradeMatrix(focusCoords = null) {
     const sem = (state.currentSemester === 'S2') ? 'S2' : 'S1';
     const currentSubj = SUBJECTS.find(s => s.id === subjId);
     const isConcept = currentSubj && currentSubj.type === 'concept';
+    const editable = canEditSubject(subjId);
 
     ['global-period-selector', 'semester-selector', 'attendance-semester-selector', 'report-semester-selector'].forEach(id => {
         const el = document.getElementById(id);
@@ -43,9 +44,16 @@ function renderGradeMatrix(focusCoords = null) {
 
     const tipEl = document.getElementById('subject-entry-tip');
     if (tipEl) {
-        tipEl.innerHTML = isConcept
-            ? `ℹ️ Modo Conceptos (${currentSubj.name}): Escribe MB, B, S o I y muévete libremente con las flechas (↑ ↓ ← →) o Enter.`
-            : `ℹ️ Modo Numérico (${currentSubj.name}): Escribe notas (ej: 6, 65 o 6.5) y pasa directo a la otra casilla con las flechas (↑ ↓ ← →) o Enter.`;
+        if (!editable) {
+            const allowedNames = (state.assignedSubjects || [])
+                .map(id => getSubjectNameById(id))
+                .join(', ');
+            tipEl.innerHTML = `<span class="text-red-700 font-extrabold">🔒 MODO SOLO LECTURA: No tienes permiso para editar ${currentSubj?.name || subjId}. Tus asignaturas asignadas son: ${escapeHtml(allowedNames || 'Ninguna')}.</span>`;
+        } else {
+            tipEl.innerHTML = isConcept
+                ? `ℹ️ Modo Conceptos (${currentSubj.name}): Escribe MB, B, S o I y muévete libremente con las flechas (↑ ↓ ← →) o Enter.`
+                : `ℹ️ Modo Numérico (${currentSubj.name}): Escribe notas (ej: 6, 65 o 6.5) y pasa directo a la otra casilla con las flechas (↑ ↓ ← →) o Enter.`;
+        }
     }
 
     if (filtered.length === 0) {
@@ -77,6 +85,19 @@ function renderGradeMatrix(focusCoords = null) {
             const deficient = val !== null && (isConcept ? (val === 'I') : (Number(val) < 4.0));
             const colorClass = deficient ? 'text-red-600 font-bold bg-red-50/40' : 'text-blue-800 font-semibold';
 
+            if (!editable) {
+                return `
+                    <td class="p-0 border border-gray-200 bg-slate-100/80">
+                        <input type="text"
+                               value="${displayVal}"
+                               disabled
+                               title="Solo lectura: asignatura no asignada a tu usuario"
+                               class="w-full h-9 text-center text-xs bg-slate-100/80 cursor-not-allowed select-none uppercase ${colorClass}"
+                               placeholder="-">
+                    </td>
+                `;
+            }
+
             return `
                 <td class="p-0 border border-gray-200">
                     <input type="text"
@@ -103,7 +124,7 @@ function renderGradeMatrix(focusCoords = null) {
         `;
     }).join('');
 
-    if (focusCoords && typeof focusCoords.row === 'number' && typeof focusCoords.col === 'number') {
+    if (editable && focusCoords && typeof focusCoords.row === 'number' && typeof focusCoords.col === 'number') {
         const nextInput = document.querySelector(`input[data-row="${focusCoords.row}"][data-col="${focusCoords.col}"]`);
         if (nextInput) {
             nextInput.focus();
@@ -114,6 +135,12 @@ function renderGradeMatrix(focusCoords = null) {
 
 function validateAndSaveGrade(studentId, colIdx, inputEl, nextFocus = null) {
     const subjId = state.currentSubject || 'lenguaje';
+    if (!canEditSubject(subjId)) {
+        showToast('No tienes permiso para editar notas en esta asignatura.', 'error');
+        renderGradeMatrix();
+        return;
+    }
+
     const sem = (state.currentSemester === 'S2') ? 'S2' : 'S1';
     const currentSubj = SUBJECTS.find(s => s.id === subjId);
     const isConcept = currentSubj && currentSubj.type === 'concept';
@@ -183,10 +210,15 @@ function validateAndSaveGrade(studentId, colIdx, inputEl, nextFocus = null) {
 }
 
 function clearSubjectColumn(colIdx) {
+    const subjId = state.currentSubject || 'lenguaje';
+    if (!canEditSubject(subjId)) {
+        showToast('No tienes permiso para limpiar notas en esta asignatura.', 'error');
+        return;
+    }
+
     const filtered = getFilteredStudents();
     if (filtered.length === 0) return;
 
-    const subjId = state.currentSubject || 'lenguaje';
     const sem = (state.currentSemester === 'S2') ? 'S2' : 'S1';
 
     if (!confirm(`¿Limpiar todas las notas de la columna N${colIdx + 1} en este curso?`)) return;
@@ -229,6 +261,5 @@ function handleMatrixKeydown(e, studentId, row, col) {
         return;
     }
 
-    // Guarda inmediatamente lo que escribió en la casilla actual y pasa el foco a la siguiente
     validateAndSaveGrade(studentId, col, e.target, { row: nextRow, col: nextCol });
 }
