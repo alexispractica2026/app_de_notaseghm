@@ -6,244 +6,417 @@
     <title>Panel Administrador • Escuela García Hurtado de Mendoza</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/garcia.png') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
     </style>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-800 flex flex-col">
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
 
-    <!-- HEADER ADMINISTRADOR -->
+    <!-- HEADER ADMIN -->
     <header class="bg-blue-950 text-white shadow-md border-b-4 border-yellow-400">
         <div class="container mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div class="flex items-center gap-3.5">
-                <img src="{{ url_for('static', filename='img/garcia.png') }}"
-                     alt="Insignia EGHM"
-                     class="w-12 h-14 object-contain bg-white p-1 rounded-lg shadow"
-                     onerror="this.style.display='none'">
+                <img src="{{ url_for('static', filename='img/garcia.png') }}" alt="Insignia EGHM" class="w-12 h-14 object-contain bg-white p-1 rounded-lg shadow" onerror="this.style.display='none'">
                 <div>
-                    <div class="flex items-center gap-2">
-                        <h1 class="text-lg md:text-xl font-black tracking-tight">Panel de Administración de Cuentas</h1>
-                        <span class="bg-amber-500 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded uppercase">Admin</span>
-                    </div>
-                    <p class="text-xs text-yellow-300 font-semibold">Escuela García Hurtado de Mendoza • {{ admin_email }}</p>
+                    <h1 class="text-lg font-black uppercase tracking-tight">Panel de Administración • EGHM</h1>
+                    <p class="text-xs text-yellow-300 font-semibold">Gestión de Docentes, Permisos por Asignatura y Auditoría</p>
                 </div>
             </div>
-
             <div class="flex items-center gap-2">
-                <a href="{{ url_for('index') }}"
-                   class="bg-blue-800 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 border border-blue-600 transition shadow-sm">
+                <a href="{{ url_for('index') }}" class="bg-blue-800 hover:bg-blue-700 text-xs font-bold px-3.5 py-2 rounded-lg border border-blue-600 flex items-center gap-1.5 transition">
                     <i data-lucide="book-open" class="w-4 h-4 text-yellow-300"></i> Ir al Libro de Clases
                 </a>
-                <a href="{{ url_for('logout') }}"
-                   class="bg-red-700 hover:bg-red-600 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 border border-red-500 transition shadow-sm">
-                    <i data-lucide="log-out" class="w-4 h-4"></i> Cerrar Sesión
+                <a href="{{ url_for('logout') }}" class="bg-red-700 hover:bg-red-600 text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition">
+                    <i data-lucide="log-out" class="w-4 h-4"></i> Salir
                 </a>
             </div>
         </div>
     </header>
 
-    <!-- CONTENIDO PRINCIPAL -->
-    <main class="flex-grow container mx-auto px-4 py-8 max-w-5xl space-y-6">
+    <main class="container mx-auto px-4 py-6 space-y-6 flex-grow">
 
-        <!-- ALERTA GLOBAL -->
-        <div id="admin-alert" class="hidden p-3.5 rounded-xl text-xs font-bold border shadow-sm"></div>
+        <div id="admin-alert" class="hidden p-3.5 rounded-xl text-xs font-bold border shadow-xs"></div>
 
+        <!-- SECCIÓN 1: CREAR DOCENTE + LISTADO CON ASIGNACIÓN DE ASIGNATURAS -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-            <!-- FORMULARIO CREAR CUENTA DOCENTE -->
-            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 h-fit">
-                <h2 class="text-base font-black text-slate-900 mb-1 flex items-center gap-2">
-                    <i data-lucide="user-plus" class="w-5 h-5 text-emerald-600"></i> Crear Nueva Cuenta Docente
+            <!-- FORMULARIO NUEVO DOCENTE -->
+            <div class="lg:col-span-5 bg-white rounded-xl shadow-sm border border-slate-200 p-5 h-fit">
+                <h2 class="text-base font-black text-blue-950 mb-1 flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-blue-700"></i> Crear Cuenta Docente
                 </h2>
-                <p class="text-xs text-slate-500 mb-5">Al entrar por primera vez, el sistema pedirá al docente cambiar la clave inicial por una personal.</p>
+                <p class="text-xs text-slate-500 mb-4">Asigna una o más asignaturas específicas, o acceso total si es Profesor(a) Jefe.</p>
 
-                <form onsubmit="createTeacherAccount(event)" class="space-y-4">
+                <form onsubmit="createTeacherAccount(event)" class="space-y-3.5">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo del Docente</label>
-                        <div class="relative">
-                            <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                            <input type="text" id="new-name" required placeholder="Ej: Marcela Montes"
-                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                        </div>
+                        <input type="text" id="new-teacher-name" required placeholder="Ej: María José Pérez" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico</label>
-                        <div class="relative">
-                            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                            <input type="email" id="new-email" required placeholder="docente@daemosorno.cl"
-                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
-                        </div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Correo Institucional</label>
+                        <input type="email" id="new-teacher-email" required placeholder="docente@daemosorno.cl" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña Inicial (mín. 4 caracteres)</label>
-                        <div class="relative">
-                            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-                            <input type="text" id="new-password" required minlength="4" placeholder="Ej: EGHM2026"
-                                   class="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña Inicial</label>
+                        <input type="text" id="new-teacher-password" required minlength="4" placeholder="Mínimo 4 caracteres" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                        <label class="block text-xs font-extrabold text-blue-950 mb-2">Asignaturas Permitidas para Editar:</label>
+                        <label class="flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1.5 mb-2 cursor-pointer">
+                            <input type="checkbox" id="create-sub-all" value="ALL" checked onchange="toggleAllCheckboxes('create', this.checked)">
+                            <span>Todas las asignaturas (Profesor Jefe / Acceso Total)</span>
+                        </label>
+                        <div id="create-subjects-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs opacity-50 pointer-events-none">
+                            {% for sub_id, sub_name in subjects.items() %}
+                            <label class="flex items-center gap-1.5 bg-white border border-slate-200 rounded px-2 py-1 cursor-pointer hover:bg-blue-50">
+                                <input type="checkbox" class="create-sub-chk" value="{{ sub_id }}">
+                                <span class="truncate" title="{{ sub_name }}">{{ sub_name }}</span>
+                            </label>
+                            {% endfor %}
                         </div>
                     </div>
-                    <button type="submit" id="btn-create-user"
-                            class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
-                        <i data-lucide="check-circle-2" class="w-4 h-4"></i> Crear Cuenta Docente
+
+                    <button type="submit" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition flex items-center justify-center gap-2">
+                        <i data-lucide="save" class="w-4 h-4"></i> Crear Usuario Docente
                     </button>
                 </form>
             </div>
 
-            <!-- LISTADO DE CUENTAS EXISTENTES -->
-            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <!-- TABLA DE DOCENTES REGISTRADOS -->
+            <div class="lg:col-span-7 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                 <div class="flex items-center justify-between mb-4">
-                    <div>
-                        <h2 class="text-base font-black text-slate-900 flex items-center gap-2">
-                            <i data-lucide="users" class="w-5 h-5 text-blue-700"></i> Cuentas Docentes Registradas
-                        </h2>
-                        <p class="text-xs text-slate-500">Eliminar una cuenta no borra las notas ni alumnos cargados en la escuela.</p>
-                    </div>
-                    <span id="users-count-badge" class="bg-blue-100 text-blue-900 text-xs font-black px-3 py-1 rounded-full">0</span>
+                    <h2 class="text-base font-black text-blue-950 flex items-center gap-2">
+                        <i data-lucide="users" class="w-5 h-5 text-blue-700"></i> Docentes Registrados y Asignaturas
+                    </h2>
+                    <button onclick="loadUsers()" class="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Actualizar
+                    </button>
                 </div>
 
-                <div class="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table class="w-full text-sm text-left">
-                        <thead class="bg-slate-50 text-slate-600 text-[11px] uppercase border-b border-slate-200">
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead class="bg-blue-900 text-white uppercase">
                             <tr>
-                                <th class="px-4 py-3">Docente</th>
-                                <th class="px-4 py-3">Correo</th>
-                                <th class="px-4 py-3 text-center w-24">Acción</th>
+                                <th class="px-3 py-2.5">Docente</th>
+                                <th class="px-3 py-2.5">Asignaturas Asignadas</th>
+                                <th class="px-3 py-2.5 text-center w-28">Acciones</th>
                             </tr>
                         </thead>
-                        <tbody id="users-table-body" class="divide-y divide-slate-100">
-                            <tr>
-                                <td colspan="3" class="px-4 py-8 text-center text-xs text-slate-400">Cargando cuentas...</td>
-                            </tr>
+                        <tbody id="users-tbody" class="divide-y divide-slate-200">
+                            <tr><td colspan="3" class="p-6 text-center text-slate-400">Cargando docentes...</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
-
         </div>
+
+        <!-- SECCIÓN 2: REGISTRO DE EDICIONES (AUDITORÍA) CON FILTROS -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+                <div>
+                    <h2 class="text-base font-black text-blue-950 flex items-center gap-2">
+                        <i data-lucide="history" class="w-5 h-5 text-amber-600"></i> Registro Histórico de Ediciones Docentes
+                    </h2>
+                    <p class="text-xs text-slate-500">Auditoría automática de cambios en calificaciones, asistencia y nómina de estudiantes.</p>
+                </div>
+
+                <!-- FILTROS POR FECHA Y ASIGNATURA -->
+                <div class="flex flex-wrap items-end gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <div>
+                        <label for="filter-audit-date" class="block text-[11px] font-bold text-slate-600 mb-1">Filtrar por Fecha</label>
+                        <input type="date" id="filter-audit-date" onchange="loadAuditLogs()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="filter-audit-subject" class="block text-[11px] font-bold text-slate-600 mb-1">Filtrar por Asignatura</label>
+                        <select id="filter-audit-subject" onchange="loadAuditLogs()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold focus:ring-2 focus:ring-blue-600 focus:outline-none">
+                            <option value="ALL">Todas las asignaturas</option>
+                            {% for sub_id, sub_name in subjects.items() %}
+                            <option value="{{ sub_id }}">{{ sub_name }}</option>
+                            {% endfor %}
+                            <option value="asistencia">Registro de Asistencia</option>
+                            <option value="alumnos">Nómina de Alumnos</option>
+                        </select>
+                    </div>
+                    <button type="button" onclick="clearAuditFilters()" class="px-3 py-1.5 text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg transition">
+                        Limpiar Filtros
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto max-h-[460px] border border-slate-200 rounded-lg">
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead class="bg-slate-800 text-white uppercase sticky top-0">
+                        <tr>
+                            <th class="px-3 py-2.5 w-36">Fecha y Hora</th>
+                            <th class="px-3 py-2.5 w-48">Docente</th>
+                            <th class="px-3 py-2.5 w-44">Asignatura / Área</th>
+                            <th class="px-3 py-2.5 w-28 text-center">Curso / Año</th>
+                            <th class="px-3 py-2.5">Detalle de la Edición</th>
+                        </tr>
+                    </thead>
+                    <tbody id="audit-logs-tbody" class="divide-y divide-slate-200">
+                        <tr><td colspan="5" class="p-6 text-center text-slate-400">Cargando historial...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
     </main>
 
+    <!-- MODAL EDITAR ASIGNATURAS DE UN DOCENTE -->
+    <div id="edit-subjects-modal" class="hidden fixed inset-0 z-50 bg-black/50 items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div class="bg-blue-950 text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-yellow-400">
+                <h3 class="text-sm font-bold flex items-center gap-2">
+                    <i data-lucide="book-check" class="w-4 h-4 text-yellow-300"></i> Asignaturas de <span id="modal-teacher-name"></span>
+                </h3>
+                <button onclick="closeSubjectsModal()" class="text-blue-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+                <input type="hidden" id="modal-teacher-id">
+                <label class="flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-3 py-2 cursor-pointer">
+                    <input type="checkbox" id="edit-sub-all" value="ALL" onchange="toggleAllCheckboxes('edit', this.checked)">
+                    <span>Todas las asignaturas (Profesor Jefe / Acceso Total)</span>
+                </label>
+                <div id="edit-subjects-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {% for sub_id, sub_name in subjects.items() %}
+                    <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 cursor-pointer hover:bg-blue-50">
+                        <input type="checkbox" class="edit-sub-chk" value="{{ sub_id }}">
+                        <span class="truncate">{{ sub_name }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                    <button type="button" onclick="closeSubjectsModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">Cancelar</button>
+                    <button type="button" onclick="saveTeacherSubjects()" class="px-4 py-2 text-xs font-bold text-white bg-blue-900 hover:bg-blue-800 rounded-lg">Guardar Permisos</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
-        lucide.createIcons();
+        const SUBJECT_LABELS = {{ subjects | tojson }};
+        let cachedUsers = [];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            loadUsers();
+            loadAuditLogs();
+        });
 
         function showAdminAlert(msg, isError = false) {
-            const el = document.getElementById('admin-alert');
-            el.textContent = msg;
-            el.className = isError
-                ? 'p-3.5 rounded-xl text-xs font-bold border shadow-sm bg-red-50 border-red-300 text-red-700'
-                : 'p-3.5 rounded-xl text-xs font-bold border shadow-sm bg-emerald-50 border-emerald-300 text-emerald-800';
-            el.classList.remove('hidden');
+            const box = document.getElementById('admin-alert');
+            box.textContent = msg;
+            box.className = isError
+                ? 'p-3.5 rounded-xl text-xs font-bold border bg-red-50 border-red-300 text-red-700'
+                : 'p-3.5 rounded-xl text-xs font-bold border bg-emerald-50 border-emerald-300 text-emerald-800';
+            box.classList.remove('hidden');
+            setTimeout(() => box.classList.add('hidden'), 4500);
+        }
+
+        function toggleAllCheckboxes(prefix, isAll) {
+            const container = document.getElementById(`${prefix}-subjects-list`);
+            const chks = document.querySelectorAll(`.${prefix}-sub-chk`);
+            if (isAll) {
+                container.classList.add('opacity-50', 'pointer-events-none');
+                chks.forEach(c => c.checked = false);
+            } else {
+                container.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        function getSelectedSubjects(prefix) {
+            const isAll = document.getElementById(`${prefix}-sub-all`).checked;
+            if (isAll) return ['ALL'];
+            const selected = Array.from(document.querySelectorAll(`.${prefix}-sub-chk:checked`)).map(c => c.value);
+            return selected;
         }
 
         async function loadUsers() {
-            const tbody = document.getElementById('users-table-body');
+            const tbody = document.getElementById('users-tbody');
             try {
                 const res = await fetch('/api/admin/users');
                 const data = await res.json();
-                if (!res.ok || data.status !== 'ok') {
-                    showAdminAlert(data.message || 'No se pudieron cargar los usuarios.', true);
+                if (!res.ok) return;
+                cachedUsers = data.users || [];
+
+                if (cachedUsers.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="p-6 text-center text-slate-400">No hay docentes registrados aún.</td></tr>';
                     return;
                 }
 
-                const users = data.users || [];
-                document.getElementById('users-count-badge').textContent = users.length;
+                tbody.innerHTML = cachedUsers.map(u => {
+                    const subs = u.assigned_subjects || ['ALL'];
+                    const badges = subs.includes('ALL')
+                        ? '<span class="inline-block bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full text-[11px]">Todas las asignaturas</span>'
+                        : subs.map(s => `<span class="inline-block bg-blue-100 text-blue-900 font-semibold px-2 py-0.5 rounded-full text-[10px] mr-1 mb-1">${SUBJECT_LABELS[s] || s}</span>`).join('');
 
-                if (users.length === 0) {
-                    tbody.innerHTML = `
-                        <tr>
-                            <td colspan="3" class="px-4 py-8 text-center text-xs text-slate-400">
-                                Aún no hay cuentas docentes creadas. Usa el formulario de la izquierda para agregar una.
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-3 py-2.5">
+                                <div class="font-bold text-slate-900">${u.full_name}</div>
+                                <div class="text-[11px] text-slate-500">${u.email}</div>
                             </td>
-                        </tr>`;
-                    return;
-                }
-
-                tbody.innerHTML = users.map(u => `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="px-4 py-3">
-                            <div class="font-bold text-slate-800">${escapeHtml(u.full_name)}</div>
-                            <span class="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${u.must_change_password ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
-                                ${u.must_change_password ? 'Clave inicial pendiente' : 'Clave personal activa'}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3 text-xs text-slate-600 font-mono">${escapeHtml(u.email)}</td>
-                        <td class="px-4 py-3 text-center">
-                            <button onclick="deleteUser(${u.id}, '${escapeHtml(u.full_name).replace(/'/g, "\\'")}')"
-                                    class="bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold px-2.5 py-1.5 rounded-lg transition inline-flex items-center gap-1"
-                                    title="Eliminar cuenta">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Borrar
-                            </button>
-                        </td>
-                    </tr>
-                `).join('');
+                            <td class="px-3 py-2.5">${badges}</td>
+                            <td class="px-3 py-2.5 text-center">
+                                <div class="inline-flex items-center gap-1">
+                                    <button onclick="openSubjectsModal(${u.id})" class="p-1.5 text-blue-700 hover:bg-blue-100 rounded-lg" title="Editar asignaturas">
+                                        <i data-lucide="book-check" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="deleteUser(${u.id}, '${u.full_name.replace(/'/g, "\\'")}')" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg" title="Eliminar cuenta">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
                 lucide.createIcons();
-            } catch (err) {
-                showAdminAlert('Error de conexión con el servidor.', true);
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="3" class="p-6 text-center text-red-500">Error al cargar usuarios.</td></tr>';
             }
         }
 
         async function createTeacherAccount(e) {
             e.preventDefault();
-            const full_name = document.getElementById('new-name').value.trim();
-            const email = document.getElementById('new-email').value.trim();
-            const password = document.getElementById('new-password').value;
-            const btn = document.getElementById('btn-create-user');
+            const full_name = document.getElementById('new-teacher-name').value.trim();
+            const email = document.getElementById('new-teacher-email').value.trim();
+            const password = document.getElementById('new-teacher-password').value;
+            const assigned_subjects = getSelectedSubjects('create');
 
-            btn.disabled = true;
-            btn.textContent = 'Creando cuenta...';
-
-            try {
-                const res = await fetch('/api/admin/users', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ full_name, email, password })
-                });
-                const data = await res.json();
-                if (res.ok && data.status === 'ok') {
-                    showAdminAlert(data.message || 'Cuenta creada correctamente.', false);
-                    document.getElementById('new-name').value = '';
-                    document.getElementById('new-email').value = '';
-                    document.getElementById('new-password').value = '';
-                    loadUsers();
-                } else {
-                    showAdminAlert(data.message || 'No se pudo crear la cuenta.', true);
-                }
-            } catch (err) {
-                showAdminAlert('Error de conexión con el servidor.', true);
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i> Crear Cuenta Docente';
-                lucide.createIcons();
-            }
-        }
-
-        async function deleteUser(id, name) {
-            if (!confirm(`¿Seguro que deseas eliminar la cuenta de "${name}"? Ya no podrá iniciar sesión.`)) {
+            if (assigned_subjects.length === 0) {
+                showAdminAlert('Selecciona al menos una asignatura o marca "Todas las asignaturas".', true);
                 return;
             }
-            try {
-                const res = await fetch(`/api/admin/users/${id}`, { method: 'DELETE' });
-                const data = await res.json();
-                if (res.ok && data.status === 'ok') {
-                    showAdminAlert(data.message || 'Cuenta eliminada.', false);
-                    loadUsers();
-                } else {
-                    showAdminAlert(data.message || 'No se pudo eliminar la cuenta.', true);
-                }
-            } catch (err) {
-                showAdminAlert('Error de conexión con el servidor.', true);
+
+            const res = await fetch('/api/admin/users', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ full_name, email, password, assigned_subjects })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                showAdminAlert(data.message, false);
+                e.target.reset();
+                document.getElementById('create-sub-all').checked = true;
+                toggleAllCheckboxes('create', true);
+                loadUsers();
+            } else {
+                showAdminAlert(data.message || 'Error al crear usuario.', true);
             }
         }
 
-        function escapeHtml(str) {
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+        function openSubjectsModal(userId) {
+            const user = cachedUsers.find(u => u.id === userId);
+            if (!user) return;
+
+            document.getElementById('modal-teacher-id').value = user.id;
+            document.getElementById('modal-teacher-name').textContent = user.full_name;
+
+            const subs = user.assigned_subjects || ['ALL'];
+            const isAll = subs.includes('ALL');
+            document.getElementById('edit-sub-all').checked = isAll;
+            toggleAllCheckboxes('edit', isAll);
+
+            document.querySelectorAll('.edit-sub-chk').forEach(chk => {
+                chk.checked = !isAll && subs.includes(chk.value);
+            });
+
+            const modal = document.getElementById('edit-subjects-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
         }
 
-        loadUsers();
+        function closeSubjectsModal() {
+            const modal = document.getElementById('edit-subjects-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function saveTeacherSubjects() {
+            const userId = document.getElementById('modal-teacher-id').value;
+            const assigned_subjects = getSelectedSubjects('edit');
+            if (assigned_subjects.length === 0) {
+                showAdminAlert('Debes seleccionar al menos una asignatura o marcar Todas.', true);
+                return;
+            }
+
+            const res = await fetch(`/api/admin/users/${userId}/subjects`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ assigned_subjects })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                closeSubjectsModal();
+                showAdminAlert(data.message, false);
+                loadUsers();
+            } else {
+                showAdminAlert(data.message || 'Error al actualizar permisos.', true);
+            }
+        }
+
+        async function deleteUser(userId, name) {
+            if (!confirm(`¿Eliminar la cuenta de ${name}?`)) return;
+            const res = await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (res.ok) {
+                showAdminAlert(data.message, false);
+                loadUsers();
+            } else {
+                showAdminAlert(data.message || 'Error al eliminar.', true);
+            }
+        }
+
+        function clearAuditFilters() {
+            document.getElementById('filter-audit-date').value = '';
+            document.getElementById('filter-audit-subject').value = 'ALL';
+            loadAuditLogs();
+        }
+
+        async function loadAuditLogs() {
+            const tbody = document.getElementById('audit-logs-tbody');
+            const dateVal = document.getElementById('filter-audit-date').value;
+            const subjectVal = document.getElementById('filter-audit-subject').value;
+
+            const params = new URLSearchParams();
+            if (dateVal) params.set('date', dateVal);
+            if (subjectVal && subjectVal !== 'ALL') params.set('subject', subjectVal);
+
+            try {
+                const res = await fetch(`/api/admin/audit-logs?${params.toString()}`);
+                const data = await res.json();
+                const logs = data.logs || [];
+
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400">No se encontraron ediciones con los filtros seleccionados.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = logs.map(l => `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-3 py-2 font-mono text-[11px] text-slate-600 whitespace-nowrap">${l.created_at}</td>
+                        <td class="px-3 py-2">
+                            <div class="font-bold text-slate-900">${l.teacher_name}</div>
+                            <div class="text-[10px] text-slate-400">${l.teacher_email}</div>
+                        </td>
+                        <td class="px-3 py-2">
+                            <span class="inline-block bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded text-[11px]">
+                                ${l.subject_label}
+                            </span>
+                        </td>
+                        <td class="px-3 py-2 text-center font-semibold text-blue-900">${l.grade_label} (${l.school_year})</td>
+                        <td class="px-3 py-2 text-slate-700 font-medium">${l.action_summary}</td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-red-500">Error al cargar el historial de ediciones.</td></tr>';
+            }
+        }
     </script>
 </body>
 </html>
