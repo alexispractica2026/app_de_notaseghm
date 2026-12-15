@@ -4,7 +4,7 @@ import random
 import sqlite3
 import urllib.request
 import urllib.error
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -19,20 +19,18 @@ if USE_POSTGRES:
     import psycopg
     from psycopg.rows import dict_row
 
-app = Flask(__name__,
-template_folder='templates',
-static_folder='static')
-app.secret_key = os.environ.get('SECRET_KEY')
+app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
 
 # Blindaje de seguridad para cookies de sesión y expiración automática
-app.config['SESSION_COOKIE_HTTPONLY'] = True   # Impide que scripts maliciosos lean la sesión
-app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'  # Protege contra ataques CSRF
-app.config['SESSION_COOKIE_SECURE'] = USE_POSTGRES  # Exige HTTPS cifrado en la nube
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=8)  # Cierra sesión tras 8 hrs de inactividad
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = USE_POSTGRES
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=8)
 
 SQLITE_PATH = os.environ.get('SQLITE_PATH', 'escuela_ghm.db')
 
-# Credenciales exclusivas de Administrador (configurar en Environment Variables del servidor)
+# Credenciales exclusivas de Administrador
 ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'adminpagina.eghm26@daemosorno.cl').strip().lower()
 ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'ADMINEGHM')
 
@@ -40,12 +38,44 @@ ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'ADMINEGHM')
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 MAIL_USER = os.environ.get('MAIL_USER', '').strip()
 
+SUBJECT_NAMES = {
+    'lenguaje': 'Lenguaje y Comunicación',
+    'matematica': 'Matemática',
+    'historia': 'Historia, Geografía y Cs. Sociales',
+    'ciencias': 'Ciencias Naturales',
+    'ingles': 'Inglés',
+    'mapuzugun': 'Lengua y Cultura Indígena',
+    'artes': 'Artes Visuales',
+    'musica': 'Música',
+    'edfisica': 'Educación Física y Salud',
+    'tecnologia': 'Tecnología',
+    'religion': 'Religión',
+    'orientacion': 'Orientación'
+}
+
+GRADE_NAMES = {
+    '1B': '1° Año Básico',
+    '2B': '2° Año Básico',
+    '3B': '3° Año Básico',
+    '4B': '4° Año Básico',
+    '5B': '5° Año Básico',
+    '6B': '6° Año Básico',
+    '7B': '7° Año Básico',
+    '8B': '8° Año Básico'
+}
+
 DEFAULT_STATE = {
     'students': [],
     'grades': {},
     'currentSubject': 'lenguaje',
     'currentGrade': '1B'
 }
+
+
+def now_chile():
+    # Hora local Chile continental (UTC-3 verano / UTC-4 invierno; usamos UTC-3 estándar operativo)
+    return datetime.now(timezone(timedelta(hours=-3))).replace(tzinfo=None)
+
 
 def get_db():
     db = getattr(g, '_database', None)
@@ -57,11 +87,13 @@ def get_db():
             db.row_factory = sqlite3.Row
     return db
 
+
 @app.teardown_appcontext
 def close_connection(exception):
     db = getattr(g, '_database', None)
     if db is not None:
         db.close()
+
 
 def init_db():
     with app.app_context():
@@ -75,6 +107,7 @@ def init_db():
                     email TEXT UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL,
                     state_json TEXT NOT NULL,
+                    assigned_subjects TEXT DEFAULT '["ALL"]',
                     reset_code TEXT,
                     reset_expires TIMESTAMP,
                     must_change_password BOOLEAN DEFAULT FALSE,
@@ -84,11 +117,25 @@ def init_db():
             cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS reset_code TEXT')
             cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS reset_expires TIMESTAMP')
             cur.execute('ALTER TABLE teachers ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN DEFAULT FALSE')
+            cur.execute('''ALTER TABLE teachers ADD COLUMN IF NOT EXISTS assigned_subjects TEXT DEFAULT '["ALL"]' ''')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS school_shared_state (
                     id INTEGER PRIMARY KEY,
                     state_json TEXT NOT NULL,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            cur.execute('''
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id SERIAL PRIMARY KEY,
+                    teacher_id INTEGER,
+                    teacher_name TEXT NOT NULL,
+                    teacher_email TEXT,
+                    school_year INTEGER,
+                    grade_code TEXT,
+                    subject_id TEXT,
+                    action_summary TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
         else:
@@ -99,6 +146,7 @@ def init_db():
                     email TEXT UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL,
                     state_json TEXT NOT NULL,
+                    assigned_subjects TEXT DEFAULT '["ALL"]',
                     reset_code TEXT,
                     reset_expires TEXT,
                     must_change_password INTEGER DEFAULT 0,
@@ -113,11 +161,26 @@ def init_db():
                 cur.execute('ALTER TABLE teachers ADD COLUMN reset_expires TEXT')
             if 'must_change_password' not in cols:
                 cur.execute('ALTER TABLE teachers ADD COLUMN must_change_password INTEGER DEFAULT 0')
+            if 'assigned_subjects' not in cols:
+                cur.execute('''ALTER TABLE teachers ADD COLUMN assigned_subjects TEXT DEFAULT '["ALL"]' ''')
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS school_shared_state (
                     id INTEGER PRIMARY KEY,
                     state_json TEXT NOT NULL,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            cur.execute('''
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    teacher_id INTEGER,
+                    teacher_name TEXT NOT NULL,
+                    teacher_email TEXT,
+                    school_year INTEGER,
+                    grade_code TEXT,
+                    subject_id TEXT,
+                    action_summary TEXT NOT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
 
@@ -148,7 +211,132 @@ def init_db():
 
         db.commit()
 
+
 init_db()
+
+
+def parse_assigned_subjects(raw_val):
+    if not raw_val:
+        return ['ALL']
+    if isinstance(raw_val, list):
+        return raw_val
+    try:
+        parsed = json.loads(raw_val)
+        return parsed if isinstance(parsed, list) and len(parsed) > 0 else ['ALL']
+    except Exception:
+        return ['ALL']
+
+
+def get_current_teacher_permissions():
+    if session.get('is_admin'):
+        return ['ALL']
+    teacher_id = session.get('teacher_id')
+    if not teacher_id:
+        return []
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+    cur.execute(f'SELECT assigned_subjects FROM teachers WHERE id = {placeholder}', (teacher_id,))
+    row = cur.fetchone()
+    if not row:
+        return ['ALL']
+    return parse_assigned_subjects(row['assigned_subjects'])
+
+
+def detect_state_changes(old_state, new_state):
+    """Compara el estado anterior y el nuevo para detectar qué asignaturas/cursos/alumnos cambiaron."""
+    changes = []
+    touched_subjects = set()
+
+    year = new_state.get('schoolYear') or old_state.get('schoolYear') or 2026
+    old_years = old_state.get('yearsData') or {}
+    new_years = new_state.get('yearsData') or {}
+    all_years = set(list(old_years.keys()) + list(new_years.keys()) + [str(year)])
+
+    for y_key in sorted(all_years):
+        if y_key == str(year):
+            o_students = old_state.get('students') or (old_years.get(y_key) or {}).get('students') or []
+            n_students = new_state.get('students') or (new_years.get(y_key) or {}).get('students') or []
+            o_grades = old_state.get('grades') or (old_years.get(y_key) or {}).get('grades') or {}
+            n_grades = new_state.get('grades') or (new_years.get(y_key) or {}).get('grades') or {}
+        else:
+            o_students = (old_years.get(y_key) or {}).get('students') or []
+            n_students = (new_years.get(y_key) or {}).get('students') or []
+            o_grades = (old_years.get(y_key) or {}).get('grades') or {}
+            n_grades = (new_years.get(y_key) or {}).get('grades') or {}
+
+        o_stu_map = {s.get('id'): s for s in o_students if s.get('id')}
+        n_stu_map = {s.get('id'): s for s in n_students if s.get('id')}
+
+        # 1. Cambios en nómina de alumnos o asistencia
+        if len(o_stu_map) != len(n_stu_map) or set(o_stu_map.keys()) != set(n_stu_map.keys()):
+            diff_add = len(set(n_stu_map.keys()) - set(o_stu_map.keys()))
+            diff_del = len(set(o_stu_map.keys()) - set(n_stu_map.keys()))
+            parts = []
+            if diff_add:
+                parts.append(f'+{diff_add} alumno(s)')
+            if diff_del:
+                parts.append(f'-{diff_del} alumno(s)')
+            changes.append({
+                'year': int(y_key) if y_key.isdigit() else year,
+                'grade': new_state.get('currentGrade', ''),
+                'subject': 'alumnos',
+                'summary': f"Modificó nómina de estudiantes ({', '.join(parts)})"
+            })
+
+        att_changed_grades = set()
+        for sid, n_stu in n_stu_map.items():
+            o_stu = o_stu_map.get(sid)
+            if o_stu:
+                if (o_stu.get('name') != n_stu.get('name') or
+                        o_stu.get('rut') != n_stu.get('rut') or
+                        o_stu.get('grade') != n_stu.get('grade')):
+                    changes.append({
+                        'year': int(y_key) if y_key.isdigit() else year,
+                        'grade': n_stu.get('grade', ''),
+                        'subject': 'alumnos',
+                        'summary': f"Editó ficha de estudiante: {n_stu.get('name')}"
+                    })
+                if o_stu.get('attendanceCalendar') != n_stu.get('attendanceCalendar'):
+                    att_changed_grades.add(n_stu.get('grade', ''))
+
+        for g_code in att_changed_grades:
+            changes.append({
+                'year': int(y_key) if y_key.isdigit() else year,
+                'grade': g_code,
+                'subject': 'asistencia',
+                'summary': f"Actualizó registro de asistencia ({GRADE_NAMES.get(g_code, g_code)})"
+            })
+
+        # 2. Cambios en calificaciones por asignatura y alumno
+        for sid in set(list(o_grades.keys()) + list(n_grades.keys())):
+            stu_obj = n_stu_map.get(sid) or o_stu_map.get(sid) or {}
+            stu_name = stu_obj.get('name', 'Estudiante')
+            stu_grade = stu_obj.get('grade', new_state.get('currentGrade', ''))
+
+            o_sem_map = o_grades.get(sid) or {}
+            n_sem_map = n_grades.get(sid) or {}
+
+            for sem in ('S1', 'S2'):
+                o_sub_map = o_sem_map.get(sem) or {}
+                n_sub_map = n_sem_map.get(sem) or {}
+                for sub_id in set(list(o_sub_map.keys()) + list(n_sub_map.keys())):
+                    o_arr = o_sub_map.get(sub_id) or []
+                    n_arr = n_sub_map.get(sub_id) or []
+                    if o_arr != n_arr:
+                        touched_subjects.add(sub_id)
+                        sub_label = SUBJECT_NAMES.get(sub_id, sub_id)
+                        clean_notes = [str(x) for x in n_arr if x is not None and str(x).strip() != '']
+                        notes_preview = ', '.join(clean_notes) if clean_notes else 'sin notas'
+                        changes.append({
+                            'year': int(y_key) if y_key.isdigit() else year,
+                            'grade': stu_grade,
+                            'subject': sub_id,
+                            'summary': f"[{sem}] {sub_label} - {stu_name} ({GRADE_NAMES.get(stu_grade, stu_grade)}): [{notes_preview}]"
+                        })
+
+    return changes, touched_subjects
+
 
 def send_recovery_email(to_email, full_name, code):
     if not BREVO_API_KEY or not MAIL_USER:
@@ -197,6 +385,7 @@ def send_recovery_email(to_email, full_name, code):
         detail = e.read().decode('utf-8', errors='ignore')
         raise RuntimeError(f'Error de envío ({e.code}): {detail}')
 
+
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -213,6 +402,7 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -222,6 +412,7 @@ def admin_required(f):
             return redirect(url_for('login_page'))
         return f(*args, **kwargs)
     return decorated_function
+
 
 @app.route('/')
 @login_required
@@ -233,7 +424,14 @@ def index():
     current_teacher = session.get('teacher_name', 'Docente')
     if current_teacher and current_teacher not in teachers_list:
         teachers_list.insert(0, current_teacher)
-    return render_template('index.html', teacher_name=current_teacher, teachers=teachers_list)
+    assigned_subjects = get_current_teacher_permissions()
+    return render_template(
+        'index.html',
+        teacher_name=current_teacher,
+        teachers=teachers_list,
+        assigned_subjects=assigned_subjects
+    )
+
 
 @app.route('/descargar-app-escritorio')
 @login_required
@@ -252,6 +450,7 @@ exit
         }
     )
 
+
 @app.route('/login', methods=['GET'])
 def login_page():
     if session.get('is_admin'):
@@ -262,6 +461,7 @@ def login_page():
         return redirect(url_for('index'))
     return render_template('login.html')
 
+
 @app.route('/cambiar-clave', methods=['GET'])
 def first_password_page():
     if 'teacher_id' not in session:
@@ -269,6 +469,7 @@ def first_password_page():
     if not session.get('must_change_password'):
         return redirect(url_for('index'))
     return render_template('first_password.html', teacher_name=session.get('teacher_name', 'Docente'))
+
 
 @app.route('/api/first-password-change', methods=['POST'])
 def first_password_change():
@@ -305,6 +506,7 @@ def first_password_change():
     session['must_change_password'] = False
     return jsonify({'status': 'ok'})
 
+
 # ==========================================
 # RUTAS EXCLUSIVAS DE ADMINISTRADOR
 # ==========================================
@@ -320,21 +522,24 @@ def admin_login():
         session.permanent = True
         session['is_admin'] = True
         session['teacher_name'] = 'Administrador EGHM'
+        session['teacher_email'] = ADMIN_EMAIL
         return jsonify({'status': 'ok', 'redirect': url_for('admin_page')})
 
     return jsonify({'status': 'error', 'message': 'Credenciales de administrador incorrectas.'}), 401
 
+
 @app.route('/admin', methods=['GET'])
 @admin_required
 def admin_page():
-    return render_template('admin.html', admin_email=ADMIN_EMAIL)
+    return render_template('admin.html', admin_email=ADMIN_EMAIL, subjects=SUBJECT_NAMES)
+
 
 @app.route('/api/admin/users', methods=['GET'])
 @admin_required
 def admin_list_users():
     db = get_db()
     cur = db.cursor()
-    cur.execute('SELECT id, full_name, email, must_change_password, created_at FROM teachers ORDER BY id DESC')
+    cur.execute('SELECT id, full_name, email, assigned_subjects, must_change_password, created_at FROM teachers ORDER BY id DESC')
     rows = cur.fetchall()
     users = []
     for r in rows:
@@ -343,10 +548,12 @@ def admin_list_users():
             'id': r['id'],
             'full_name': r['full_name'],
             'email': r['email'],
+            'assigned_subjects': parse_assigned_subjects(r['assigned_subjects']),
             'must_change_password': bool(r['must_change_password']),
             'created_at': str(created)[:19] if created else '-'
         })
     return jsonify({'status': 'ok', 'users': users})
+
 
 @app.route('/api/admin/users', methods=['POST'])
 @admin_required
@@ -355,6 +562,10 @@ def admin_create_user():
     full_name = data.get('full_name', '').strip()
     email = data.get('email', '').strip().lower()
     password = data.get('password', '')
+    assigned_subjects = data.get('assigned_subjects') or ['ALL']
+
+    if not isinstance(assigned_subjects, list) or len(assigned_subjects) == 0:
+        assigned_subjects = ['ALL']
 
     if not full_name or not email or len(password) < 4:
         return jsonify({'status': 'error', 'message': 'Completa todos los campos (contraseña mín. 4 caracteres).'}), 400
@@ -373,13 +584,33 @@ def admin_create_user():
 
     pw_hash = generate_password_hash(password)
     initial_json = json.dumps(DEFAULT_STATE, ensure_ascii=False)
+    subjects_json = json.dumps(assigned_subjects, ensure_ascii=False)
 
     cur.execute(
-        f'INSERT INTO teachers (full_name, email, password_hash, state_json, must_change_password) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})',
-        (full_name, email, pw_hash, initial_json, true_val)
+        f'INSERT INTO teachers (full_name, email, password_hash, state_json, assigned_subjects, must_change_password) VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})',
+        (full_name, email, pw_hash, initial_json, subjects_json, true_val)
     )
     db.commit()
     return jsonify({'status': 'ok', 'message': f'Cuenta creada para {full_name}. Se le pedirá cambiar la clave al entrar por primera vez.'})
+
+
+@app.route('/api/admin/users/<int:user_id>/subjects', methods=['PUT'])
+@admin_required
+def admin_update_user_subjects(user_id):
+    data = request.get_json() or {}
+    assigned_subjects = data.get('assigned_subjects') or []
+    if not isinstance(assigned_subjects, list) or len(assigned_subjects) == 0:
+        return jsonify({'status': 'error', 'message': 'Debes seleccionar al menos una asignatura o Todas.'}), 400
+
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+    subjects_json = json.dumps(assigned_subjects, ensure_ascii=False)
+
+    cur.execute(f'UPDATE teachers SET assigned_subjects = {placeholder} WHERE id = {placeholder}', (subjects_json, user_id))
+    db.commit()
+    return jsonify({'status': 'ok', 'message': 'Asignaturas del docente actualizadas correctamente.'})
+
 
 @app.route('/api/admin/users/<int:user_id>', methods=['DELETE'])
 @admin_required
@@ -396,6 +627,66 @@ def admin_delete_user(user_id):
     cur.execute(f'DELETE FROM teachers WHERE id = {placeholder}', (user_id,))
     db.commit()
     return jsonify({'status': 'ok', 'message': f'Cuenta de {user["full_name"]} eliminada.'})
+
+
+@app.route('/api/admin/audit-logs', methods=['GET'])
+@admin_required
+def admin_get_audit_logs():
+    filter_date = request.args.get('date', '').strip()        # YYYY-MM-DD
+    filter_subject = request.args.get('subject', '').strip()  # ej. 'matematica', 'lenguaje', 'alumnos', 'asistencia'
+
+    db = get_db()
+    cur = db.cursor()
+    placeholder = '%s' if USE_POSTGRES else '?'
+
+    conditions = []
+    params = []
+
+    if filter_date:
+        if USE_POSTGRES:
+            conditions.append(f"DATE(created_at) = {placeholder}")
+        else:
+            conditions.append(f"substr(created_at, 1, 10) = {placeholder}")
+        params.append(filter_date)
+
+    if filter_subject and filter_subject != 'ALL':
+        conditions.append(f"subject_id = {placeholder}")
+        params.append(filter_subject)
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    query = f"""
+        SELECT id, teacher_name, teacher_email, school_year, grade_code, subject_id, action_summary, created_at
+        FROM audit_logs
+        {where_clause}
+        ORDER BY id DESC
+        LIMIT 300
+    """
+    cur.execute(query, tuple(params))
+    rows = cur.fetchall()
+
+    logs = []
+    for r in rows:
+        sub_id = r['subject_id'] or ''
+        sub_label = (
+            'Nómina de Alumnos' if sub_id == 'alumnos' else
+            'Asistencia' if sub_id == 'asistencia' else
+            SUBJECT_NAMES.get(sub_id, sub_id or 'General')
+        )
+        logs.append({
+            'id': r['id'],
+            'teacher_name': r['teacher_name'],
+            'teacher_email': r['teacher_email'] or '-',
+            'school_year': r['school_year'] or '-',
+            'grade_code': r['grade_code'] or '-',
+            'grade_label': GRADE_NAMES.get(r['grade_code'], r['grade_code'] or '-'),
+            'subject_id': sub_id,
+            'subject_label': sub_label,
+            'action_summary': r['action_summary'],
+            'created_at': str(r['created_at'])[:19]
+        })
+
+    return jsonify({'status': 'ok', 'logs': logs})
+
 
 # ==========================================
 # AUTENTICACIÓN DOCENTE Y RECUPERACIÓN
@@ -422,12 +713,14 @@ def login():
     session.permanent = True
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
+    session['teacher_email'] = teacher['email']
     session['must_change_password'] = must_change
 
     return jsonify({
         'status': 'ok',
         'redirect': url_for('first_password_page') if must_change else url_for('index')
     })
+
 
 @app.route('/api/forgot-password', methods=['POST'])
 def forgot_password():
@@ -463,6 +756,7 @@ def forgot_password():
     db.commit()
     return jsonify({'status': 'ok', 'message': 'Te enviamos un código de 6 dígitos a tu correo.'})
 
+
 @app.route('/api/reset-password', methods=['POST'])
 def reset_password():
     data = request.get_json() or {}
@@ -482,7 +776,7 @@ def reset_password():
     false_val = False if USE_POSTGRES else 0
 
     cur.execute(
-        f'SELECT id, full_name, reset_code, reset_expires FROM teachers WHERE email = {placeholder}',
+        f'SELECT id, full_name, email, reset_code, reset_expires FROM teachers WHERE email = {placeholder}',
         (email,)
     )
     teacher = cur.fetchone()
@@ -506,16 +800,19 @@ def reset_password():
     session.permanent = True
     session['teacher_id'] = teacher['id']
     session['teacher_name'] = teacher['full_name']
+    session['teacher_email'] = teacher['email']
     session['must_change_password'] = False
     return jsonify({'status': 'ok', 'message': 'Contraseña actualizada correctamente.'})
+
 
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login_page'))
 
+
 # ==========================================
-# SINCRONIZACIÓN DE ESTADO ACADÉMICO
+# SINCRONIZACIÓN DE ESTADO ACADÉMICO + AUDITORÍA
 # ==========================================
 
 @app.route('/api/state', methods=['GET'])
@@ -525,12 +822,16 @@ def get_state():
     cur = db.cursor()
     cur.execute('SELECT state_json FROM school_shared_state WHERE id = 1')
     shared = cur.fetchone()
-    if not shared:
-        return jsonify(DEFAULT_STATE)
-    try:
-        return jsonify(json.loads(shared['state_json']))
-    except Exception:
-        return jsonify(DEFAULT_STATE)
+    state_obj = DEFAULT_STATE.copy()
+    if shared:
+        try:
+            state_obj = json.loads(shared['state_json'])
+        except Exception:
+            state_obj = DEFAULT_STATE.copy()
+
+    state_obj['assignedSubjects'] = get_current_teacher_permissions()
+    return jsonify(state_obj)
+
 
 @app.route('/api/state', methods=['POST'])
 @login_required
@@ -538,10 +839,37 @@ def update_state():
     data = request.get_json()
     if data is None:
         return jsonify({'status': 'error', 'message': 'Datos inválidos'}), 400
+
     db = get_db()
     cur = db.cursor()
     placeholder = '%s' if USE_POSTGRES else '?'
-    state_str = json.dumps(data, ensure_ascii=False)
+
+    # Cargar estado anterior para comparar cambios y validar permisos por asignatura
+    cur.execute('SELECT state_json FROM school_shared_state WHERE id = 1')
+    shared = cur.fetchone()
+    old_state = DEFAULT_STATE
+    if shared:
+        try:
+            old_state = json.loads(shared['state_json'])
+        except Exception:
+            old_state = DEFAULT_STATE
+
+    allowed_subjects = get_current_teacher_permissions()
+    changes, touched_subjects = detect_state_changes(old_state, data)
+
+    # Bloquear en servidor si el docente intentó modificar una asignatura no asignada
+    if 'ALL' not in allowed_subjects and touched_subjects:
+        unauthorized = [s for s in touched_subjects if s not in allowed_subjects]
+        if unauthorized:
+            unauth_names = ', '.join(SUBJECT_NAMES.get(s, s) for s in unauthorized)
+            return jsonify({
+                'status': 'error',
+                'message': f'No tienes permiso para modificar notas de: {unauth_names}.'
+            }), 403
+
+    # No guardar el campo auxiliar assignedSubjects dentro del JSON compartido
+    clean_data = {k: v for k, v in data.items() if k != 'assignedSubjects'}
+    state_str = json.dumps(clean_data, ensure_ascii=False)
 
     if USE_POSTGRES:
         cur.execute(
@@ -558,8 +886,25 @@ def update_state():
             (state_str,)
         )
 
+    # Guardar registros de auditoría si hubo ediciones reales
+    if changes:
+        t_id = session.get('teacher_id')
+        t_name = session.get('teacher_name', 'Docente')
+        t_email = session.get('teacher_email', '')
+        ts_val = now_chile() if USE_POSTGRES else now_chile().strftime('%Y-%m-%d %H:%M:%S')
+
+        for ch in changes:
+            cur.execute(
+                f'''
+                INSERT INTO audit_logs (teacher_id, teacher_name, teacher_email, school_year, grade_code, subject_id, action_summary, created_at)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                ''',
+                (t_id, t_name, t_email, ch['year'], ch['grade'], ch['subject'], ch['summary'], ts_val)
+            )
+
     db.commit()
     return jsonify({'status': 'ok'})
+
 
 @app.route('/health-check', methods=['GET', 'HEAD'])
 def health_check():
@@ -571,6 +916,7 @@ def health_check():
         return 'OK - Servidor y BD activos', 200
     except Exception as e:
         return f'Error BD: {str(e)}', 500
+
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
