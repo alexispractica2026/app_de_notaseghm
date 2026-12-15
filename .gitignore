@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Entorno virtual
+venv/
+
+# Base de datos
+escuela_ghm.db
+
+# Archivos temporales
+*.log
+
+sistema_notas_ghm_remoto/sites-enabled

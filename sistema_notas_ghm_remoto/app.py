@@ -19,8 +19,10 @@ if USE_POSTGRES:
     import psycopg
     from psycopg.rows import dict_row
 
-app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'ghm_osorno_clave_secreta_multigrado_2026')
+app = Flask(__name__,
+template_folder='templates',
+static_folder='static')
+app.secret_key = os.environ.get('SECRET_KEY')
 
 # Blindaje de seguridad para cookies de sesión y expiración automática
 app.config['SESSION_COOKIE_HTTPONLY'] = True   # Impide que scripts maliciosos lean la sesión
