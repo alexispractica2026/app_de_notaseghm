@@ -18,3 +18,4 @@ Para que los profesores entren desde cualquier celular o computador y **no se bo
    - `DATABASE_URL` = *(pega aquí la URL de PostgreSQL de Neon o Supabase)*
    - `SECRET_KEY` = *(escribe cualquier clave secreta larga, ej: `ghm_osorno_2026_seguro`)*
 5. Haz clic en **Deploy Web Service**. Render te entregará un enlace público `https://tu-escuela.onrender.com` para compartir con todos los profesores.
+esto es una prueba
