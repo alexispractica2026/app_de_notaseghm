@@ -50,6 +50,7 @@ let state = {
     currentSubject: 'lenguaje',
     currentSemester: 'S1',
     currentAttendanceMonth: '2026-03',
+    assignedSubjects: ['ALL'],
     yearsData: {},
     headTeachers: {},
     students: [],
@@ -57,6 +58,17 @@ let state = {
 };
 
 let historyStack = [];
+
+function canEditSubject(subjectId) {
+    const allowed = Array.isArray(state.assignedSubjects) ? state.assignedSubjects : ['ALL'];
+    if (allowed.includes('ALL')) return true;
+    return allowed.includes(subjectId);
+}
+
+function getSubjectNameById(subjectId) {
+    const found = SUBJECTS.find(s => s.id === subjectId);
+    return found ? found.name : subjectId;
+}
 
 function saveActiveYearToBucket() {
     const y = String(state.schoolYear || 2026);
