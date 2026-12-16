@@ -51,6 +51,7 @@ let state = {
     currentSemester: 'S1',
     currentAttendanceMonth: '2026-03',
     assignedSubjects: ['ALL'],
+    isAdmin: false,
     yearsData: {},
     headTeachers: {},
     students: [],
