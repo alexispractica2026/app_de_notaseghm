@@ -109,6 +109,10 @@ function changeGrade(newGrade) {
     renderAll();
 }
 
+function changeCourse(newGrade) {
+    changeGrade(newGrade);
+}
+
 function changeSubject(newSubject) {
     state.currentSubject = newSubject;
     syncState();
