@@ -134,9 +134,11 @@ def init_db():
                     grade_code TEXT,
                     subject_id TEXT,
                     action_summary TEXT NOT NULL,
+                    details_json TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cur.execute('ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS details_json TEXT')
         else:
             cur.execute('''
                 CREATE TABLE IF NOT EXISTS teachers (
@@ -179,9 +181,14 @@ def init_db():
                     grade_code TEXT,
                     subject_id TEXT,
                     action_summary TEXT NOT NULL,
+                    details_json TEXT,
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cur.execute("PRAGMA table_info(audit_logs)")
+            audit_cols = [c['name'] for c in cur.fetchall()]
+            if 'details_json' not in audit_cols:
+                cur.execute('ALTER TABLE audit_logs ADD COLUMN details_json TEXT')
 
         cur.execute('SELECT id FROM school_shared_state WHERE id = 1')
         if not cur.fetchone():
@@ -243,7 +250,7 @@ def get_current_teacher_permissions():
 
 
 def detect_state_changes(old_state, new_state):
-    """Compara el estado anterior y el nuevo para detectar qué asignaturas/cursos/alumnos cambiaron."""
+    """Compara el estado anterior y el nuevo para detectar qué cambió y guardar el detalle exacto."""
     changes = []
     touched_subjects = set()
 
@@ -267,47 +274,103 @@ def detect_state_changes(old_state, new_state):
         o_stu_map = {s.get('id'): s for s in o_students if s.get('id')}
         n_stu_map = {s.get('id'): s for s in n_students if s.get('id')}
 
-        # 1. Cambios en nómina de alumnos o asistencia
-        if len(o_stu_map) != len(n_stu_map) or set(o_stu_map.keys()) != set(n_stu_map.keys()):
-            diff_add = len(set(n_stu_map.keys()) - set(o_stu_map.keys()))
-            diff_del = len(set(o_stu_map.keys()) - set(n_stu_map.keys()))
+        # 1. Cambios en nómina de alumnos
+        added_ids = set(n_stu_map.keys()) - set(o_stu_map.keys())
+        deleted_ids = set(o_stu_map.keys()) - set(n_stu_map.keys())
+
+        if added_ids or deleted_ids:
             parts = []
-            if diff_add:
-                parts.append(f'+{diff_add} alumno(s)')
-            if diff_del:
-                parts.append(f'-{diff_del} alumno(s)')
+            items_detail = []
+            if added_ids:
+                parts.append(f'+{len(added_ids)} alumno(s)')
+                for sid in added_ids:
+                    st = n_stu_map[sid]
+                    items_detail.append({
+                        'campo': f"Nuevo estudiante ({GRADE_NAMES.get(st.get('grade'), st.get('grade', ''))})",
+                        'antes': 'No existía',
+                        'despues': f"{st.get('name')} (RUT: {st.get('rut') or 'Sin RUT'})"
+                    })
+            if deleted_ids:
+                parts.append(f'-{len(deleted_ids)} alumno(s)')
+                for sid in deleted_ids:
+                    st = o_stu_map[sid]
+                    items_detail.append({
+                        'campo': f"Estudiante eliminado ({GRADE_NAMES.get(st.get('grade'), st.get('grade', ''))})",
+                        'antes': f"{st.get('name')} (RUT: {st.get('rut') or 'Sin RUT'})",
+                        'despues': 'Eliminado del curso'
+                    })
+
             changes.append({
                 'year': int(y_key) if y_key.isdigit() else year,
                 'grade': new_state.get('currentGrade', ''),
                 'subject': 'alumnos',
-                'summary': f"Modificó nómina de estudiantes ({', '.join(parts)})"
+                'summary': f"Modificó nómina de estudiantes ({', '.join(parts)})",
+                'details': {
+                    'tipo': 'Nómina de Estudiantes',
+                    'cambios': items_detail
+                }
             })
 
-        att_changed_grades = set()
+        # 2. Edición de ficha o asistencia por alumno
+        att_changes_by_grade = {}
         for sid, n_stu in n_stu_map.items():
             o_stu = o_stu_map.get(sid)
-            if o_stu:
-                if (o_stu.get('name') != n_stu.get('name') or
-                        o_stu.get('rut') != n_stu.get('rut') or
-                        o_stu.get('grade') != n_stu.get('grade')):
-                    changes.append({
-                        'year': int(y_key) if y_key.isdigit() else year,
-                        'grade': n_stu.get('grade', ''),
-                        'subject': 'alumnos',
-                        'summary': f"Editó ficha de estudiante: {n_stu.get('name')}"
-                    })
-                if o_stu.get('attendanceCalendar') != n_stu.get('attendanceCalendar'):
-                    att_changed_grades.add(n_stu.get('grade', ''))
+            if not o_stu:
+                continue
 
-        for g_code in att_changed_grades:
+            ficha_diffs = []
+            if o_stu.get('name') != n_stu.get('name'):
+                ficha_diffs.append({'campo': 'Nombre', 'antes': o_stu.get('name') or '-', 'despues': n_stu.get('name') or '-'})
+            if o_stu.get('rut') != n_stu.get('rut'):
+                ficha_diffs.append({'campo': 'RUT', 'antes': o_stu.get('rut') or '-', 'despues': n_stu.get('rut') or '-'})
+            if o_stu.get('grade') != n_stu.get('grade'):
+                ficha_diffs.append({
+                    'campo': 'Curso',
+                    'antes': GRADE_NAMES.get(o_stu.get('grade'), o_stu.get('grade') or '-'),
+                    'despues': GRADE_NAMES.get(n_stu.get('grade'), n_stu.get('grade') or '-')
+                })
+
+            if ficha_diffs:
+                changes.append({
+                    'year': int(y_key) if y_key.isdigit() else year,
+                    'grade': n_stu.get('grade', ''),
+                    'subject': 'alumnos',
+                    'summary': f"Editó ficha de estudiante: {n_stu.get('name')}",
+                    'details': {
+                        'tipo': 'Edición de Ficha de Estudiante',
+                        'estudiante': n_stu.get('name'),
+                        'cambios': ficha_diffs
+                    }
+                })
+
+            o_att = o_stu.get('attendanceCalendar') or {}
+            n_att = n_stu.get('attendanceCalendar') or {}
+            if o_att != n_att:
+                g_code = n_stu.get('grade', '')
+                att_changes_by_grade.setdefault(g_code, [])
+                all_days = sorted(set(list(o_att.keys()) + list(n_att.keys())))
+                for day_key in all_days:
+                    if o_att.get(day_key) != n_att.get(day_key):
+                        att_changes_by_grade[g_code].append({
+                            'campo': f"{n_stu.get('name')} • Día {day_key}",
+                            'antes': o_att.get(day_key) or 'Sin marcar',
+                            'despues': n_att.get(day_key) or 'Sin marcar'
+                        })
+
+        for g_code, day_diffs in att_changes_by_grade.items():
             changes.append({
                 'year': int(y_key) if y_key.isdigit() else year,
                 'grade': g_code,
                 'subject': 'asistencia',
-                'summary': f"Actualizó registro de asistencia ({GRADE_NAMES.get(g_code, g_code)})"
+                'summary': f"Actualizó asistencia ({GRADE_NAMES.get(g_code, g_code)}): {len(day_diffs)} marca(s)",
+                'details': {
+                    'tipo': 'Registro de Asistencia',
+                    'curso': GRADE_NAMES.get(g_code, g_code),
+                    'cambios': day_diffs[:100]
+                }
             })
 
-        # 2. Cambios en calificaciones por asignatura y alumno
+        # 3. Cambios exactos en calificaciones por nota (N1..N10)
         for sid in set(list(o_grades.keys()) + list(n_grades.keys())):
             stu_obj = n_stu_map.get(sid) or o_stu_map.get(sid) or {}
             stu_name = stu_obj.get('name', 'Estudiante')
@@ -325,13 +388,33 @@ def detect_state_changes(old_state, new_state):
                     if o_arr != n_arr:
                         touched_subjects.add(sub_id)
                         sub_label = SUBJECT_NAMES.get(sub_id, sub_id)
+                        max_len = max(len(o_arr), len(n_arr), 10)
+                        cell_diffs = []
+                        for idx in range(max_len):
+                            old_v = o_arr[idx] if idx < len(o_arr) else None
+                            new_v = n_arr[idx] if idx < len(n_arr) else None
+                            if old_v != new_v:
+                                cell_diffs.append({
+                                    'campo': f'Nota N{idx + 1}',
+                                    'antes': str(old_v) if old_v not in (None, '') else 'Vacío',
+                                    'despues': str(new_v) if new_v not in (None, '') else 'Vacío'
+                                })
+
                         clean_notes = [str(x) for x in n_arr if x is not None and str(x).strip() != '']
                         notes_preview = ', '.join(clean_notes) if clean_notes else 'sin notas'
                         changes.append({
                             'year': int(y_key) if y_key.isdigit() else year,
                             'grade': stu_grade,
                             'subject': sub_id,
-                            'summary': f"[{sem}] {sub_label} - {stu_name} ({GRADE_NAMES.get(stu_grade, stu_grade)}): [{notes_preview}]"
+                            'summary': f"[{sem}] {sub_label} - {stu_name}: [{notes_preview}]",
+                            'details': {
+                                'tipo': 'Edición de Calificaciones',
+                                'estudiante': stu_name,
+                                'curso': GRADE_NAMES.get(stu_grade, stu_grade),
+                                'asignatura': sub_label,
+                                'semestre': '1° Semestre' if sem == 'S1' else '2° Semestre',
+                                'cambios': cell_diffs
+                            }
                         })
 
     return changes, touched_subjects
@@ -655,7 +738,7 @@ def admin_get_audit_logs():
 
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     query = f"""
-        SELECT id, teacher_name, teacher_email, school_year, grade_code, subject_id, action_summary, created_at
+        SELECT id, teacher_name, teacher_email, school_year, grade_code, subject_id, action_summary, details_json, created_at
         FROM audit_logs
         {where_clause}
         ORDER BY id DESC
@@ -672,6 +755,13 @@ def admin_get_audit_logs():
             'Asistencia' if sub_id == 'asistencia' else
             SUBJECT_NAMES.get(sub_id, sub_id or 'General')
         )
+        parsed_details = None
+        if r['details_json']:
+            try:
+                parsed_details = json.loads(r['details_json'])
+            except Exception:
+                parsed_details = None
+
         logs.append({
             'id': r['id'],
             'teacher_name': r['teacher_name'],
@@ -682,6 +772,7 @@ def admin_get_audit_logs():
             'subject_id': sub_id,
             'subject_label': sub_label,
             'action_summary': r['action_summary'],
+            'details': parsed_details,
             'created_at': str(r['created_at'])[:19]
         })
 
@@ -903,12 +994,13 @@ def update_state():
         ts_val = now_chile() if USE_POSTGRES else now_chile().strftime('%Y-%m-%d %H:%M:%S')
 
         for ch in changes:
+            details_str = json.dumps(ch.get('details'), ensure_ascii=False) if ch.get('details') else None
             cur.execute(
                 f'''
-                INSERT INTO audit_logs (teacher_id, teacher_name, teacher_email, school_year, grade_code, subject_id, action_summary, created_at)
-                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+                INSERT INTO audit_logs (teacher_id, teacher_name, teacher_email, school_year, grade_code, subject_id, action_summary, details_json, created_at)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
                 ''',
-                (t_id, t_name, t_email, ch['year'], ch['grade'], ch['subject'], ch['summary'], ts_val)
+                (t_id, t_name, t_email, ch['year'], ch['grade'], ch['subject'], ch['summary'], details_str, ts_val)
             )
 
     db.commit()
