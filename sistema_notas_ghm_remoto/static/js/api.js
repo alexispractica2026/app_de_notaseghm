@@ -20,6 +20,12 @@ function normalizeState() {
             grades: (state.grades && typeof state.grades === 'object') ? state.grades : {},
             headTeachers: (state.headTeachers && typeof state.headTeachers === 'object') ? state.headTeachers : {}
         };
+    } else if (
+        (!Array.isArray(state.yearsData[yKey].students) || state.yearsData[yKey].students.length === 0) &&
+        Array.isArray(state.students) && state.students.length > 0
+    ) {
+        state.yearsData[yKey].students = state.students;
+        state.yearsData[yKey].grades = state.grades || {};
     }
 
     loadYearFromBucket(state.schoolYear);
