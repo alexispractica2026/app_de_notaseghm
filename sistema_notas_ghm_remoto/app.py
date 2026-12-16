@@ -250,7 +250,7 @@ def get_current_teacher_permissions():
 
 
 def detect_state_changes(old_state, new_state):
-    """Compara el estado anterior y el nuevo para detectar qué cambió y guardar el detalle exacto."""
+    """Compara el estado anterior y el nuevo para describir en lenguaje claro qué acción exacta se realizó."""
     changes = []
     touched_subjects = set()
 
@@ -259,59 +259,93 @@ def detect_state_changes(old_state, new_state):
     new_years = new_state.get('yearsData') or {}
     all_years = set(list(old_years.keys()) + list(new_years.keys()) + [str(year)])
 
+    att_labels = {
+        'P': 'Presente (P)',
+        'A': 'Ausente (A)',
+        '': 'Sin marcar',
+        None: 'Sin marcar'
+    }
+
     for y_key in sorted(all_years):
         if y_key == str(year):
             o_students = old_state.get('students') or (old_years.get(y_key) or {}).get('students') or []
             n_students = new_state.get('students') or (new_years.get(y_key) or {}).get('students') or []
             o_grades = old_state.get('grades') or (old_years.get(y_key) or {}).get('grades') or {}
             n_grades = new_state.get('grades') or (new_years.get(y_key) or {}).get('grades') or {}
+            o_heads = old_state.get('headTeachers') or (old_years.get(y_key) or {}).get('headTeachers') or {}
+            n_heads = new_state.get('headTeachers') or (new_years.get(y_key) or {}).get('headTeachers') or {}
         else:
             o_students = (old_years.get(y_key) or {}).get('students') or []
             n_students = (new_years.get(y_key) or {}).get('students') or []
             o_grades = (old_years.get(y_key) or {}).get('grades') or {}
             n_grades = (new_years.get(y_key) or {}).get('grades') or {}
+            o_heads = (old_years.get(y_key) or {}).get('headTeachers') or {}
+            n_heads = (new_years.get(y_key) or {}).get('headTeachers') or {}
 
         o_stu_map = {s.get('id'): s for s in o_students if s.get('id')}
         n_stu_map = {s.get('id'): s for s in n_students if s.get('id')}
 
-        # 1. Cambios en nómina de alumnos
+        # 1. Alumnos agregados o eliminados
         added_ids = set(n_stu_map.keys()) - set(o_stu_map.keys())
         deleted_ids = set(o_stu_map.keys()) - set(n_stu_map.keys())
 
-        if added_ids or deleted_ids:
-            parts = []
+        if added_ids:
+            acciones = []
             items_detail = []
-            if added_ids:
-                parts.append(f'+{len(added_ids)} alumno(s)')
-                for sid in added_ids:
-                    st = n_stu_map[sid]
-                    items_detail.append({
-                        'campo': f"Nuevo estudiante ({GRADE_NAMES.get(st.get('grade'), st.get('grade', ''))})",
-                        'antes': 'No existía',
-                        'despues': f"{st.get('name')} (RUT: {st.get('rut') or 'Sin RUT'})"
-                    })
-            if deleted_ids:
-                parts.append(f'-{len(deleted_ids)} alumno(s)')
-                for sid in deleted_ids:
-                    st = o_stu_map[sid]
-                    items_detail.append({
-                        'campo': f"Estudiante eliminado ({GRADE_NAMES.get(st.get('grade'), st.get('grade', ''))})",
-                        'antes': f"{st.get('name')} (RUT: {st.get('rut') or 'Sin RUT'})",
-                        'despues': 'Eliminado del curso'
-                    })
+            for sid in added_ids:
+                st = n_stu_map[sid]
+                g_name = GRADE_NAMES.get(st.get('grade'), st.get('grade', ''))
+                desc = f"Registró al estudiante {st.get('name')} (RUT: {st.get('rut') or 'Sin RUT'}) en {g_name}"
+                acciones.append(desc)
+                items_detail.append({
+                    'accion': 'Registró nuevo estudiante',
+                    'campo': f"Estudiante ({g_name})",
+                    'antes': 'No existía',
+                    'despues': f"{st.get('name')} • RUT: {st.get('rut') or 'Sin RUT'}"
+                })
 
+            summary_txt = acciones[0] if len(acciones) == 1 else f"Registró {len(added_ids)} estudiantes nuevos en el curso"
             changes.append({
                 'year': int(y_key) if y_key.isdigit() else year,
                 'grade': new_state.get('currentGrade', ''),
                 'subject': 'alumnos',
-                'summary': f"Modificó nómina de estudiantes ({', '.join(parts)})",
+                'summary': summary_txt,
                 'details': {
-                    'tipo': 'Nómina de Estudiantes',
+                    'tipo': 'Ingreso de Estudiantes',
+                    'acciones': acciones,
                     'cambios': items_detail
                 }
             })
 
-        # 2. Edición de ficha o asistencia por alumno
+        if deleted_ids:
+            acciones = []
+            items_detail = []
+            for sid in deleted_ids:
+                st = o_stu_map[sid]
+                g_name = GRADE_NAMES.get(st.get('grade'), st.get('grade', ''))
+                desc = f"Eliminó al estudiante {st.get('name')} de {g_name}"
+                acciones.append(desc)
+                items_detail.append({
+                    'accion': 'Eliminó estudiante',
+                    'campo': f"Estudiante ({g_name})",
+                    'antes': f"{st.get('name')} • RUT: {st.get('rut') or 'Sin RUT'}",
+                    'despues': 'Eliminado del curso'
+                })
+
+            summary_txt = acciones[0] if len(acciones) == 1 else f"Eliminó {len(deleted_ids)} estudiantes del curso"
+            changes.append({
+                'year': int(y_key) if y_key.isdigit() else year,
+                'grade': new_state.get('currentGrade', ''),
+                'subject': 'alumnos',
+                'summary': summary_txt,
+                'details': {
+                    'tipo': 'Eliminación de Estudiantes',
+                    'acciones': acciones,
+                    'cambios': items_detail
+                }
+            })
+
+        # 2. Edición de ficha de estudiante o asistencia
         att_changes_by_grade = {}
         for sid, n_stu in n_stu_map.items():
             o_stu = o_stu_map.get(sid)
@@ -319,26 +353,29 @@ def detect_state_changes(old_state, new_state):
                 continue
 
             ficha_diffs = []
+            ficha_acciones = []
             if o_stu.get('name') != n_stu.get('name'):
-                ficha_diffs.append({'campo': 'Nombre', 'antes': o_stu.get('name') or '-', 'despues': n_stu.get('name') or '-'})
+                ficha_acciones.append(f"Cambió el nombre de '{o_stu.get('name')}' a '{n_stu.get('name')}'")
+                ficha_diffs.append({'accion': 'Modificó nombre', 'campo': 'Nombre Completo', 'antes': o_stu.get('name') or '-', 'despues': n_stu.get('name') or '-'})
             if o_stu.get('rut') != n_stu.get('rut'):
-                ficha_diffs.append({'campo': 'RUT', 'antes': o_stu.get('rut') or '-', 'despues': n_stu.get('rut') or '-'})
+                ficha_acciones.append(f"Modificó el RUT de {n_stu.get('name')} ({o_stu.get('rut') or 'Sin RUT'} → {n_stu.get('rut') or 'Sin RUT'})")
+                ficha_diffs.append({'accion': 'Modificó RUT', 'campo': 'RUT', 'antes': o_stu.get('rut') or 'Sin RUT', 'despues': n_stu.get('rut') or 'Sin RUT'})
             if o_stu.get('grade') != n_stu.get('grade'):
-                ficha_diffs.append({
-                    'campo': 'Curso',
-                    'antes': GRADE_NAMES.get(o_stu.get('grade'), o_stu.get('grade') or '-'),
-                    'despues': GRADE_NAMES.get(n_stu.get('grade'), n_stu.get('grade') or '-')
-                })
+                old_g = GRADE_NAMES.get(o_stu.get('grade'), o_stu.get('grade') or '-')
+                new_g = GRADE_NAMES.get(n_stu.get('grade'), n_stu.get('grade') or '-')
+                ficha_acciones.append(f"Cambió de curso a {n_stu.get('name')} ({old_g} → {new_g})")
+                ficha_diffs.append({'accion': 'Cambió de curso', 'campo': 'Curso', 'antes': old_g, 'despues': new_g})
 
             if ficha_diffs:
                 changes.append({
                     'year': int(y_key) if y_key.isdigit() else year,
                     'grade': n_stu.get('grade', ''),
                     'subject': 'alumnos',
-                    'summary': f"Editó ficha de estudiante: {n_stu.get('name')}",
+                    'summary': ficha_acciones[0] if len(ficha_acciones) == 1 else f"Editó ficha de {n_stu.get('name')} ({len(ficha_diffs)} cambios)",
                     'details': {
                         'tipo': 'Edición de Ficha de Estudiante',
                         'estudiante': n_stu.get('name'),
+                        'acciones': ficha_acciones,
                         'cambios': ficha_diffs
                     }
                 })
@@ -347,30 +384,61 @@ def detect_state_changes(old_state, new_state):
             n_att = n_stu.get('attendanceCalendar') or {}
             if o_att != n_att:
                 g_code = n_stu.get('grade', '')
-                att_changes_by_grade.setdefault(g_code, [])
+                att_changes_by_grade.setdefault(g_code, {'acciones': [], 'diffs': []})
                 all_days = sorted(set(list(o_att.keys()) + list(n_att.keys())))
                 for day_key in all_days:
-                    if o_att.get(day_key) != n_att.get(day_key):
-                        att_changes_by_grade[g_code].append({
+                    old_m = o_att.get(day_key)
+                    new_m = n_att.get(day_key)
+                    if old_m != new_m:
+                        old_lbl = att_labels.get(old_m, str(old_m or 'Sin marcar'))
+                        new_lbl = att_labels.get(new_m, str(new_m or 'Sin marcar'))
+                        att_changes_by_grade[g_code]['acciones'].append(
+                            f"Marcó '{new_lbl}' a {n_stu.get('name')} el día {day_key} (antes: {old_lbl})"
+                        )
+                        att_changes_by_grade[g_code]['diffs'].append({
+                            'accion': f"Marcó {new_lbl}",
                             'campo': f"{n_stu.get('name')} • Día {day_key}",
-                            'antes': o_att.get(day_key) or 'Sin marcar',
-                            'despues': n_att.get(day_key) or 'Sin marcar'
+                            'antes': old_lbl,
+                            'despues': new_lbl
                         })
 
-        for g_code, day_diffs in att_changes_by_grade.items():
+        for g_code, att_info in att_changes_by_grade.items():
+            g_name = GRADE_NAMES.get(g_code, g_code)
+            accs = att_info['acciones']
+            summary_txt = accs[0] if len(accs) == 1 else f"Modificó asistencia en {g_name} ({len(accs)} registros actualizados)"
             changes.append({
                 'year': int(y_key) if y_key.isdigit() else year,
                 'grade': g_code,
                 'subject': 'asistencia',
-                'summary': f"Actualizó asistencia ({GRADE_NAMES.get(g_code, g_code)}): {len(day_diffs)} marca(s)",
+                'summary': summary_txt,
                 'details': {
                     'tipo': 'Registro de Asistencia',
-                    'curso': GRADE_NAMES.get(g_code, g_code),
-                    'cambios': day_diffs[:100]
+                    'curso': g_name,
+                    'acciones': accs[:100],
+                    'cambios': att_info['diffs'][:100]
                 }
             })
 
-        # 3. Cambios exactos en calificaciones por nota (N1..N10)
+        # 3. Cambios de Profesor Jefe por curso
+        for g_code in set(list(o_heads.keys()) + list(n_heads.keys())):
+            if o_heads.get(g_code) != n_heads.get(g_code):
+                g_name = GRADE_NAMES.get(g_code, g_code)
+                old_t = o_heads.get(g_code) or 'Sin asignar'
+                new_t = n_heads.get(g_code) or 'Sin asignar'
+                changes.append({
+                    'year': int(y_key) if y_key.isdigit() else year,
+                    'grade': g_code,
+                    'subject': 'alumnos',
+                    'summary': f"Asignó a '{new_t}' como Profesor(a) Jefe de {g_name}",
+                    'details': {
+                        'tipo': 'Cambio de Profesor Jefe',
+                        'curso': g_name,
+                        'acciones': [f"Cambió Profesor(a) Jefe de {g_name}: de '{old_t}' a '{new_t}'"],
+                        'cambios': [{'accion': 'Cambió Profesor Jefe', 'campo': f'Profesor Jefe ({g_name})', 'antes': old_t, 'despues': new_t}]
+                    }
+                })
+
+        # 4. Cambios exactos en calificaciones (Ingresó / Modificó / Borró Nota)
         for sid in set(list(o_grades.keys()) + list(n_grades.keys())):
             stu_obj = n_stu_map.get(sid) or o_stu_map.get(sid) or {}
             stu_name = stu_obj.get('name', 'Estudiante')
@@ -388,31 +456,50 @@ def detect_state_changes(old_state, new_state):
                     if o_arr != n_arr:
                         touched_subjects.add(sub_id)
                         sub_label = SUBJECT_NAMES.get(sub_id, sub_id)
+                        sem_label = '1° Semestre' if sem == 'S1' else '2° Semestre'
                         max_len = max(len(o_arr), len(n_arr), 10)
                         cell_diffs = []
+                        acciones = []
+
                         for idx in range(max_len):
                             old_v = o_arr[idx] if idx < len(o_arr) else None
                             new_v = n_arr[idx] if idx < len(n_arr) else None
                             if old_v != new_v:
+                                nota_num = f"Nota N{idx + 1}"
+                                old_empty = old_v in (None, '')
+                                new_empty = new_v in (None, '')
+
+                                if old_empty and not new_empty:
+                                    act_lbl = 'Ingresó nota nueva'
+                                    frase = f"Ingresó {nota_num} ({new_v}) a {stu_name} en {sub_label} [{sem_label}]"
+                                elif not old_empty and new_empty:
+                                    act_lbl = 'Eliminó nota'
+                                    frase = f"Eliminó {nota_num} (era {old_v}) de {stu_name} en {sub_label} [{sem_label}]"
+                                else:
+                                    act_lbl = 'Modificó nota existente'
+                                    frase = f"Modificó {nota_num} de {stu_name} en {sub_label} [{sem_label}]: cambió de {old_v} a {new_v}"
+
+                                acciones.append(frase)
                                 cell_diffs.append({
-                                    'campo': f'Nota N{idx + 1}',
-                                    'antes': str(old_v) if old_v not in (None, '') else 'Vacío',
-                                    'despues': str(new_v) if new_v not in (None, '') else 'Vacío'
+                                    'accion': act_lbl,
+                                    'campo': nota_num,
+                                    'antes': str(old_v) if not old_empty else 'Vacío',
+                                    'despues': str(new_v) if not new_empty else 'Vacío'
                                 })
 
-                        clean_notes = [str(x) for x in n_arr if x is not None and str(x).strip() != '']
-                        notes_preview = ', '.join(clean_notes) if clean_notes else 'sin notas'
+                        summary_txt = acciones[0] if len(acciones) == 1 else f"Editó {len(acciones)} notas de {stu_name} en {sub_label} [{sem_label}]"
                         changes.append({
                             'year': int(y_key) if y_key.isdigit() else year,
                             'grade': stu_grade,
                             'subject': sub_id,
-                            'summary': f"[{sem}] {sub_label} - {stu_name}: [{notes_preview}]",
+                            'summary': summary_txt,
                             'details': {
                                 'tipo': 'Edición de Calificaciones',
                                 'estudiante': stu_name,
                                 'curso': GRADE_NAMES.get(stu_grade, stu_grade),
                                 'asignatura': sub_label,
-                                'semestre': '1° Semestre' if sem == 'S1' else '2° Semestre',
+                                'semestre': sem_label,
+                                'acciones': acciones,
                                 'cambios': cell_diffs
                             }
                         })
