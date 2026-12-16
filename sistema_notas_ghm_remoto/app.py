@@ -73,7 +73,6 @@ DEFAULT_STATE = {
 
 
 def now_chile():
-    # Hora local Chile continental (UTC-3 verano / UTC-4 invierno; usamos UTC-3 estándar operativo)
     return datetime.now(timezone(timedelta(hours=-3))).replace(tzinfo=None)
 
 
@@ -429,7 +428,8 @@ def index():
         'index.html',
         teacher_name=current_teacher,
         teachers=teachers_list,
-        assigned_subjects=assigned_subjects
+        assigned_subjects=assigned_subjects,
+        is_admin=bool(session.get('is_admin'))
     )
 
 
@@ -632,8 +632,8 @@ def admin_delete_user(user_id):
 @app.route('/api/admin/audit-logs', methods=['GET'])
 @admin_required
 def admin_get_audit_logs():
-    filter_date = request.args.get('date', '').strip()        # YYYY-MM-DD
-    filter_subject = request.args.get('subject', '').strip()  # ej. 'matematica', 'lenguaje', 'alumnos', 'asistencia'
+    filter_date = request.args.get('date', '').strip()
+    filter_subject = request.args.get('subject', '').strip()
 
     db = get_db()
     cur = db.cursor()
@@ -830,6 +830,7 @@ def get_state():
             state_obj = DEFAULT_STATE.copy()
 
     state_obj['assignedSubjects'] = get_current_teacher_permissions()
+    state_obj['isAdmin'] = bool(session.get('is_admin'))
     return jsonify(state_obj)
 
 
@@ -844,7 +845,7 @@ def update_state():
     cur = db.cursor()
     placeholder = '%s' if USE_POSTGRES else '?'
 
-    # Cargar estado anterior para comparar cambios y validar permisos por asignatura
+    # Cargar estado anterior para comparar cambios y validar permisos
     cur.execute('SELECT state_json FROM school_shared_state WHERE id = 1')
     shared = cur.fetchone()
     old_state = DEFAULT_STATE
@@ -855,7 +856,15 @@ def update_state():
             old_state = DEFAULT_STATE
 
     allowed_subjects = get_current_teacher_permissions()
+    is_admin = bool(session.get('is_admin'))
     changes, touched_subjects = detect_state_changes(old_state, data)
+
+    # Bloquear en servidor si un docente (no admin) intenta modificar la nómina de alumnos
+    if not is_admin and any(ch.get('subject') == 'alumnos' for ch in changes):
+        return jsonify({
+            'status': 'error',
+            'message': 'Solo el Administrador puede registrar, modificar o eliminar estudiantes.'
+        }), 403
 
     # Bloquear en servidor si el docente intentó modificar una asignatura no asignada
     if 'ALL' not in allowed_subjects and touched_subjects:
@@ -867,8 +876,8 @@ def update_state():
                 'message': f'No tienes permiso para modificar notas de: {unauth_names}.'
             }), 403
 
-    # No guardar el campo auxiliar assignedSubjects dentro del JSON compartido
-    clean_data = {k: v for k, v in data.items() if k != 'assignedSubjects'}
+    # No guardar campos auxiliares de sesión dentro del JSON compartido
+    clean_data = {k: v for k, v in data.items() if k not in ('assignedSubjects', 'isAdmin')}
     state_str = json.dumps(clean_data, ensure_ascii=False)
 
     if USE_POSTGRES:
