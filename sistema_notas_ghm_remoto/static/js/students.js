@@ -1,20 +1,30 @@
 function getFilteredStudents() {
     const grade = state.currentGrade || '1B';
     return (state.students || [])
-        .filter(s => s.grade === grade)
+        .filter(s => (s.grade || '1B') === grade)
         .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
 function addSingleStudent(event) {
-    event.preventDefault();
+    if (event) event.preventDefault();
+
     const nameInput = document.getElementById('student-name');
     const rutInput = document.getElementById('student-rut');
-    const name = nameInput.value.trim();
-    const rut = rutInput.value.trim();
+    if (!nameInput) return;
 
-    if (!name) return;
+    const name = nameInput.value.trim();
+    const rut = rutInput ? rutInput.value.trim() : '';
+
+    if (!name) {
+        showToast('Ingresa el nombre del estudiante.', 'error');
+        return;
+    }
 
     pushHistorySnapshot();
+
+    if (!Array.isArray(state.students)) state.students = [];
+    if (!state.grades || typeof state.grades !== 'object') state.grades = {};
+
     const newStudent = {
         id: `stu_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         name,
@@ -26,12 +36,13 @@ function addSingleStudent(event) {
 
     state.students.push(newStudent);
     state.grades[newStudent.id] = { S1: {}, S2: {} };
+    saveActiveYearToBucket();
 
     nameInput.value = '';
-    rutInput.value = '';
+    if (rutInput) rutInput.value = '';
 
-    syncState();
     renderAll();
+    syncState();
     showToast('Estudiante registrado correctamente.', 'success');
 }
 
@@ -42,6 +53,9 @@ function addBulkStudents() {
     if (lines.length === 0) return;
 
     pushHistorySnapshot();
+    if (!Array.isArray(state.students)) state.students = [];
+    if (!state.grades || typeof state.grades !== 'object') state.grades = {};
+
     let count = 0;
 
     lines.forEach((line, idx) => {
@@ -75,9 +89,10 @@ function addBulkStudents() {
         }
     });
 
+    saveActiveYearToBucket();
     textarea.value = '';
-    syncState();
     renderAll();
+    syncState();
     showToast(`${count} estudiantes cargados en el curso.`, 'success');
 }
 
@@ -94,6 +109,9 @@ function importFromExcelFile(event) {
             const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
 
             pushHistorySnapshot();
+            if (!Array.isArray(state.students)) state.students = [];
+            if (!state.grades || typeof state.grades !== 'object') state.grades = {};
+
             let count = 0;
 
             rows.forEach((row, idx) => {
@@ -116,8 +134,9 @@ function importFromExcelFile(event) {
                 count++;
             });
 
-            syncState();
+            saveActiveYearToBucket();
             renderAll();
+            syncState();
             showToast(`${count} estudiantes importados desde Excel.`, 'success');
         } catch (err) {
             showToast('No se pudo leer el archivo Excel.', 'error');
@@ -147,10 +166,10 @@ function renderStudentsList() {
             <td class="px-4 py-2.5 text-gray-600 font-mono text-xs">${escapeHtml(st.rut || '-')}</td>
             <td class="px-4 py-2.5 text-center">
                 <div class="inline-flex items-center gap-1.5">
-                    <button onclick="openEditStudentModal('${st.id}')" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition" title="Editar estudiante">
+                    <button type="button" onclick="openEditStudentModal('${st.id}')" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition" title="Editar estudiante">
                         <i data-lucide="pencil" class="w-4 h-4"></i>
                     </button>
-                    <button onclick="deleteStudent('${st.id}')" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition" title="Eliminar estudiante">
+                    <button type="button" onclick="deleteStudent('${st.id}')" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition" title="Eliminar estudiante">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                     </button>
                 </div>
@@ -184,7 +203,7 @@ function closeEditStudentModal() {
 }
 
 function saveEditedStudent(event) {
-    event.preventDefault();
+    if (event) event.preventDefault();
     const id = document.getElementById('edit-student-id').value;
     const name = document.getElementById('edit-student-name').value.trim();
     const rut = document.getElementById('edit-student-rut').value.trim();
@@ -197,10 +216,11 @@ function saveEditedStudent(event) {
     st.name = name;
     st.rut = rut;
     st.grade = grade;
+    saveActiveYearToBucket();
 
     closeEditStudentModal();
-    syncState();
     renderAll();
+    syncState();
     showToast('Datos del estudiante actualizados.', 'success');
 }
 
@@ -209,8 +229,9 @@ function deleteStudent(studentId) {
     pushHistorySnapshot();
     state.students = state.students.filter(s => s.id !== studentId);
     delete state.grades[studentId];
-    syncState();
+    saveActiveYearToBucket();
     renderAll();
+    syncState();
     showToast('Estudiante eliminado.', 'info');
 }
 
@@ -224,8 +245,9 @@ function removeStudentsFromCurrentGrade() {
     const idsToRemove = new Set(filtered.map(s => s.id));
     state.students = state.students.filter(s => !idsToRemove.has(s.id));
     idsToRemove.forEach(id => delete state.grades[id]);
+    saveActiveYearToBucket();
 
-    syncState();
     renderAll();
+    syncState();
     showToast('Lista del curso vaciada.', 'info');
 }
