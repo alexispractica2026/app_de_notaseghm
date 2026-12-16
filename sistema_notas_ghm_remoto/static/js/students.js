@@ -1,3 +1,38 @@
+function isAdminUser() {
+    return Boolean(state && state.isAdmin === true);
+}
+
+function applyStudentAdminRestrictions() {
+    const admin = isAdminUser();
+    const tabPane = document.getElementById('tab-content-alumnos');
+    if (!tabPane) return;
+
+    const formsGrid = tabPane.querySelector('.grid.grid-cols-1.md\\:grid-cols-3');
+    if (formsGrid) {
+        formsGrid.style.display = admin ? '' : 'none';
+    }
+
+    const clearBtn = tabPane.querySelector('button[onclick="removeStudentsFromCurrentGrade()"]');
+    if (clearBtn) {
+        clearBtn.style.display = admin ? '' : 'none';
+    }
+
+    let banner = document.getElementById('students-readonly-banner');
+    if (!admin) {
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'students-readonly-banner';
+            banner.className = 'bg-amber-50 border-l-4 border-amber-500 text-amber-900 p-3.5 rounded-r-lg text-xs font-semibold mb-4 flex items-center gap-2';
+            banner.innerHTML = '<span>🔒 <b>Modo Solo Lectura:</b> El ingreso, modificación y eliminación de estudiantes está habilitado exclusivamente para el <b>Administrador</b>.</span>';
+            const firstCard = tabPane.querySelector('.bg-white');
+            if (firstCard) firstCard.appendChild(banner);
+        }
+        banner.style.display = 'flex';
+    } else if (banner) {
+        banner.style.display = 'none';
+    }
+}
+
 function getFilteredStudents() {
     const grade = state.currentGrade || '1B';
     return (state.students || [])
@@ -7,6 +42,10 @@ function getFilteredStudents() {
 
 function addSingleStudent(event) {
     if (event) event.preventDefault();
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede registrar estudiantes.', 'error');
+        return;
+    }
 
     const nameInput = document.getElementById('student-name');
     const rutInput = document.getElementById('student-rut');
@@ -47,6 +86,11 @@ function addSingleStudent(event) {
 }
 
 function addBulkStudents() {
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede registrar estudiantes.', 'error');
+        return;
+    }
+
     const textarea = document.getElementById('bulk-names');
     if (!textarea) return;
     const lines = textarea.value.split('\n').map(l => l.trim()).filter(Boolean);
@@ -97,6 +141,12 @@ function addBulkStudents() {
 }
 
 function importFromExcelFile(event) {
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede importar estudiantes.', 'error');
+        if (event?.target) event.target.value = '';
+        return;
+    }
+
     const file = event.target.files?.[0];
     if (!file || typeof XLSX === 'undefined') return;
 
@@ -147,10 +197,13 @@ function importFromExcelFile(event) {
 }
 
 function renderStudentsList() {
+    applyStudentAdminRestrictions();
+
     const tbody = document.getElementById('students-list-body');
     const badge = document.getElementById('student-count-badge');
     if (!tbody) return;
 
+    const admin = isAdminUser();
     const filtered = getFilteredStudents();
     if (badge) badge.textContent = filtered.length;
 
@@ -165,6 +218,7 @@ function renderStudentsList() {
             <td class="px-4 py-2.5 font-semibold text-gray-900">${escapeHtml(st.name)}</td>
             <td class="px-4 py-2.5 text-gray-600 font-mono text-xs">${escapeHtml(st.rut || '-')}</td>
             <td class="px-4 py-2.5 text-center">
+                ${admin ? `
                 <div class="inline-flex items-center gap-1.5">
                     <button type="button" onclick="openEditStudentModal('${st.id}')" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition" title="Editar estudiante">
                         <i data-lucide="pencil" class="w-4 h-4"></i>
@@ -172,13 +226,17 @@ function renderStudentsList() {
                     <button type="button" onclick="deleteStudent('${st.id}')" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition" title="Eliminar estudiante">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                     </button>
-                </div>
+                </div>` : `<span class="text-[11px] text-gray-400 italic">Solo Admin</span>`}
             </td>
         </tr>
     `).join('');
 }
 
 function openEditStudentModal(studentId) {
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede editar estudiantes.', 'error');
+        return;
+    }
     const st = state.students.find(s => s.id === studentId);
     if (!st) return;
 
@@ -204,6 +262,10 @@ function closeEditStudentModal() {
 
 function saveEditedStudent(event) {
     if (event) event.preventDefault();
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede editar estudiantes.', 'error');
+        return;
+    }
     const id = document.getElementById('edit-student-id').value;
     const name = document.getElementById('edit-student-name').value.trim();
     const rut = document.getElementById('edit-student-rut').value.trim();
@@ -225,6 +287,10 @@ function saveEditedStudent(event) {
 }
 
 function deleteStudent(studentId) {
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede eliminar estudiantes.', 'error');
+        return;
+    }
     if (!confirm('¿Eliminar a este estudiante y todas sus calificaciones?')) return;
     pushHistorySnapshot();
     state.students = state.students.filter(s => s.id !== studentId);
@@ -236,6 +302,10 @@ function deleteStudent(studentId) {
 }
 
 function removeStudentsFromCurrentGrade() {
+    if (!isAdminUser()) {
+        showToast('Solo el Administrador puede vaciar la lista.', 'error');
+        return;
+    }
     const grade = state.currentGrade || '1B';
     const filtered = getFilteredStudents();
     if (filtered.length === 0) return;
