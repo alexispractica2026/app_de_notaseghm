@@ -64,3 +64,30 @@ function populateSubjectSelectors() {
             .join('');
     }
 }
+
+function switchTab(tab) {
+    const tabs = [
+        'alumnos',
+        'calificaciones',
+        'asistencia',
+        'informes',
+        'exportar'
+    ];
+
+    if (!tabs.includes(tab)) return;
+
+    tabs.forEach(name => {
+        const pane = document.getElementById(`tab-content-${name}`);
+        const button = document.getElementById(`tab-btn-${name}`);
+
+        if (pane) {
+            pane.classList.toggle('hidden', name !== tab);
+        }
+
+        if (button) {
+            button.classList.toggle('bg-blue-50', name === tab);
+            button.classList.toggle('text-blue-700', name === tab);
+            button.classList.toggle('text-gray-600', name !== tab);
+        }
+    });
+}
